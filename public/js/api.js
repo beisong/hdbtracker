@@ -45,6 +45,19 @@ const API = {
     return resp.json();
   },
 
+  /** HDB and private overviews for sales within 800m of a point (MRT station search) */
+  async getStationOverview(lat, lng, flatType = 'ALL') {
+    const [hdb, priv] = await Promise.all([
+      `/api/area-overview?${new URLSearchParams({ lat, lng, flat_type: flatType })}`,
+      `/api/private/district-overview?${new URLSearchParams({ lat, lng })}`,
+    ].map(async path => {
+      const resp = await fetch(this.baseUrl + path);
+      if (!resp.ok) throw new Error('Failed to get station overview');
+      return resp.json();
+    }));
+    return { hdb, priv };
+  },
+
   // Private property endpoints
   async searchPrivateProjects(query, limit = 10) {
     const params = new URLSearchParams({ q: query, limit: String(limit) });

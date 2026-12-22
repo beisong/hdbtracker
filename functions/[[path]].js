@@ -61,6 +61,7 @@ const SPA_ROUTE_PATTERNS = [
   /^\/private\/[^/]+$/,
   /^\/district\/\d{1,2}$/,
   /^\/postal\/\d{6}$/,
+  /^\/mrt\/[^/]+$/,
   /^\/check$/,
   /^\/check\/\d{6}$/,
   /^\/compare\/[^/]+(?:\/[2-5]-room)?$/,

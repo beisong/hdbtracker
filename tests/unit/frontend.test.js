@@ -86,7 +86,7 @@ beforeAll(() => {
 
   // Load map.js — append globalThis assignment to expose const TransactionMap
   const mapSrc = fs.readFileSync(path.join(__dirname, '../../public/js/map.js'), 'utf8');
-  vm.runInContext(mapSrc + '\nglobalThis.TransactionMap = TransactionMap; globalThis.MrtNearest = MrtNearest;', ctx);
+  vm.runInContext(mapSrc + '\nglobalThis.TransactionMap = TransactionMap; globalThis.MrtNearest = MrtNearest; globalThis.MrtOverlay = MrtOverlay;', ctx);
   TransactionMap = ctx.TransactionMap;
   MrtNearest = ctx.MrtNearest;
 
@@ -701,6 +701,7 @@ describe('App.fetchAcResults — stale response guard', () => {
     try {
       const older = App.fetchAcResults('SKY');
       const newer = App.fetchAcResults('SKYLINE');
+      await new Promise(r => setTimeout(r)); // both project requests are in flight
       // Newer resolves first, then the slower older one arrives.
       resolvers['SKYLINE']({ projects: [{ project: 'SKYLINE RESIDENCES', district: '10' }] });
       await newer;
@@ -840,5 +841,150 @@ describe('room button groups', () => {
     expect(App.roomFilterAllows('3 ROOM')).toBe(true);
     expect(App.roomFilterAllows('4 ROOM')).toBe(false);
     expect(App.roomFilterAllows(null)).toBe(false);
+  });
+});
+
+// ─── MRT station search ───────────────────────────────────────────────────
+describe('MRT station search', () => {
+  const all = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/data/mrt_stations.json'), 'utf8'));
+  let saved;
+  beforeEach(() => {
+    saved = { stations: MrtNearest.stations, towns: App._towns, districts: App._districts, render: App.renderAc, show: App._showMrtStation, api: { ...ctx.API } };
+    MrtNearest.stations = all;
+    App._towns = ['BISHAN', 'TAMPINES'];
+    App._districts = [];
+    App.renderAc = () => {};
+    ctx.API.searchPrivateProjects = () => Promise.resolve({ projects: [] });
+    ctx.API.searchBtoProjects = () => Promise.resolve({ projects: [] });
+  });
+  afterEach(() => {
+    MrtNearest.stations = saved.stations;
+    App._towns = saved.towns;
+    App._districts = saved.districts;
+    App.renderAc = saved.render;
+    App._showMrtStation = saved.show;
+    Object.assign(ctx.API, saved.api);
+  });
+
+  it('data: every station has a code per line, and no code is used twice', () => {
+    const codes = all.flatMap(s => s.codes);
+    expect(all.every(s => s.codes.length === s.lines.length && s.codes.every((c, i) => c.startsWith(s.lines[i])))).toBe(true);
+    expect(codes.filter((c, i) => codes.indexOf(c) !== i)).toEqual([]);
+  });
+
+  it('lists each MRT station once and leaves out LRT-only stops', () => {
+    const names = MrtNearest.mrtStations().map(s => s.name);
+    expect(names.filter(n => n === 'Woodlands')).toHaveLength(1);
+    expect(names).toContain('Bukit Panjang');
+    expect(names).not.toContain('Fajar');
+  });
+
+  it('data: the only missing codes are stations that never opened', () => {
+    const have = new Set(all.flatMap(s => s.codes));
+    const missing = Object.entries({ NS: 28, EW: 33, NE: 18, CC: 34, DT: 37, TE: 31 })
+      .flatMap(([l, n]) => Array.from({ length: n }, (_, i) => `${l}${i + 1}`)).filter(c => !have.has(c));
+    expect(missing).toEqual(['NS6', 'NE2', 'CC18', 'TE10', 'TE21']);
+  });
+
+  it('picks the layout from HDB sales, not from the room filter', async () => {
+    const calls = [];
+    const saveFns = { r: App.renderResults, d: App.renderDistrictResults, p: App.renderPrivateSummary };
+    App.renderResults = () => calls.push('hdb');
+    App.renderDistrictResults = () => calls.push('private-layout');
+    App.renderPrivateSummary = () => calls.push('private-panel');
+    const run = async (popular, found) => {
+      calls.length = 0;
+      ctx.API.getStationOverview = async () => ({ hdb: { town_summary: { most_popular_type: popular, total_transactions_12m: 0 } }, priv: { found } });
+      await App._showMrtStation(all[0]);
+      return [...calls];
+    };
+    try {
+      expect(await run('4 ROOM', true)).toEqual(['hdb', 'private-panel']); // filter matched nothing
+      expect(await run(null, true)).toEqual(['private-layout']);
+      expect(await run(null, false)).toEqual(['hdb']);
+    } finally {
+      Object.assign(App, { renderResults: saveFns.r, renderDistrictResults: saveFns.d, renderPrivateSummary: saveFns.p, lastResolvedData: null });
+    }
+  });
+
+  it('/mrt/<slug> searches the station; an unknown slug only alerts', async () => {
+    const input = { value: '' };
+    const alerts = [];
+    const saveFns = { search: App.search, showAlert: App.showAlert };
+    const origGet = ctx.document.getElementById;
+    const searched = [];
+    ctx.document.getElementById = () => input;
+    App.search = async () => { searched.push(input.value); };
+    App.showAlert = m => alerts.push(m);
+    try {
+      ctx.location.pathname = '/mrt/one-north';
+      await App.handleUrlRoute();
+      ctx.location.pathname = '/mrt/nowhere';
+      await App.handleUrlRoute();
+    } finally {
+      ctx.location.pathname = '/';
+      ctx.document.getElementById = origGet;
+      Object.assign(App, saveFns);
+    }
+    expect(searched).toEqual(['one-north MRT']);
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('MRT lines default to on for station pages only, until the user chooses', async () => {
+    const O = ctx.MrtOverlay;
+    const saveAdd = O.addTo;
+    O.addTo = () => {};
+    const shown = (byDefault) => { O.restoreIfNeeded({}, byDefault); return O.visible; };
+    try {
+      expect([shown(true), shown(false)]).toEqual([true, false]);
+      shown(true);
+      await O.toggle({}); // hides
+      expect(shown(true)).toBe(false);
+      await O.toggle({}); // shows
+      expect(shown(false)).toBe(true);
+    } finally {
+      Object.assign(O, { addTo: saveAdd, userChoice: null, visible: false, stations: null });
+    }
+  });
+
+  it('hides a station until its opening date', async () => {
+    const day = 86400000;
+    const iso = t => new Date(t).toISOString().slice(0, 10);
+    MrtNearest.stations = null;
+    MrtNearest._loading = null;
+    ctx.fetch = () => Promise.resolve({ json: () => Promise.resolve([
+      { name: 'Open', opens: iso(Date.now() - day) }, { name: 'Future', opens: iso(Date.now() + 2 * day) }, { name: 'Old' },
+    ]) });
+    try {
+      expect((await MrtNearest.load()).map(s => s.name)).toEqual(['Open', 'Old']);
+    } finally {
+      delete ctx.fetch;
+      MrtNearest._loading = null;
+    }
+  });
+
+  it('typing "tampines" suggests the town, then its MRT stations', async () => {
+    await App.fetchAcResults('tampines');
+    expect(App._acItems.map(i => i.value)).toEqual(['TAMPINES', 'Tampines MRT', 'Tampines East MRT', 'Tampines West MRT']);
+  });
+
+  it('"bishan mrt" opens the station; "Bishan" and codes do not', async () => {
+    const opened = [];
+    const resolved = [];
+    App._showMrtStation = async (s) => { opened.push(s.name); };
+    ctx.API.resolve = async (q) => { resolved.push(q); return { resolved: false, message: 'x' }; };
+    const input = { value: '', disabled: false, classList: { add() {}, remove() {} } };
+    const origGet = ctx.document.getElementById;
+    const origAlert = App.showAlert;
+    ctx.document.getElementById = () => input;
+    App.showAlert = () => {};
+    try {
+      for (const q of ['bishan mrt', 'Bishan', 'NS17', 'Atlantis MRT']) { input.value = q; await App.search(); }
+    } finally {
+      ctx.document.getElementById = origGet;
+      App.showAlert = origAlert;
+    }
+    expect(opened).toEqual(['Bishan']);
+    expect(resolved).toEqual(['Bishan', 'NS17', 'Atlantis MRT']);
   });
 });

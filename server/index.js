@@ -883,17 +883,52 @@ function findNearbyHdbBlocks(lat, lng, radiusM = 500) {
 }
 
 
+// Straight-line radius for searches centred on a point (MRT stations)
+const AREA_RADIUS_M = 800;
+// Restricts a transactions query to rowids passed as one JSON array parameter
+const ROWID_CLAUSE = 'rowid IN (SELECT value FROM json_each(?))';
+
+/** JSON array of rowids for every HDB transaction in the given blocks (one scan, reused by each query) */
+function hdbRowidsForBlocks(blocks) {
+  const streets = [...new Set(blocks.map(b => b.street_name))];
+  const keys = blocks.map(b => `${b.block}|${b.street_name}`);
+  return JSON.stringify(db.prepare(`
+    SELECT rowid AS id FROM transactions
+    WHERE dataset_source != 'URA_PRIVATE'
+      AND street_name IN (SELECT value FROM json_each(?))
+      AND (block || '|' || street_name) IN (SELECT value FROM json_each(?))
+  `).all(JSON.stringify(streets), JSON.stringify(keys)).map(r => r.id));
+}
+
+/** Private projects (one row per project × street) within AREA_RADIUS_M of a point */
+function findNearbyPrivateProjects(lat, lng) {
+  const d = AREA_RADIUS_M / 110000; // degrees; prefilter only, haversine decides
+  return db.prepare(`
+    SELECT project, street_name, latitude, longitude FROM project_coords
+    WHERE latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?
+  `).all(lat - d, lat + d, lng - d, lng + d)
+    .filter(p => haversineM(lat, lng, p.latitude, p.longitude) <= AREA_RADIUS_M);
+}
+
 /**
  * GET /api/area-overview — Main endpoint for area market overview
+ * ?town=            whole town; add lat/lng (500m) or street to narrow it
+ * ?lat=&lng=        no town: every HDB sale within AREA_RADIUS_M, across town boundaries
  */
 app.get('/api/area-overview', (req, res) => {
   try {
     const { town, flat_type, street, lat, lng } = req.query;
-    if (!town) return res.status(400).json({ error: 'Missing town parameter' });
-    if (town.length > 100) return res.status(400).json({ error: 'town parameter too long' });
+    const isArea = !town && !!lat && !!lng;
+    if (!town && !isArea) return res.status(400).json({ error: 'Missing town parameter' });
+    if (isArea && !isSgCoord(parseFloat(lat), parseFloat(lng))) {
+      return res.status(400).json({ error: 'Invalid coordinates — must be within Singapore' });
+    }
+    if (town && town.length > 100) return res.status(400).json({ error: 'town parameter too long' });
     if (street && street.length > 200) return res.status(400).json({ error: 'street parameter too long' });
 
-    const townUpper = town.toUpperCase();
+    const townUpper = isArea ? null : town.toUpperCase();
+    let scopeClause = 'town = ?';
+    let scopeParam = townUpper;
     const flatTypeList = (flat_type && flat_type !== 'ALL')
       ? flat_type.toUpperCase().split(',').map(t => t.trim()).filter(Boolean)
       : [];
@@ -912,7 +947,14 @@ app.get('/api/area-overview', (req, res) => {
     let streetNames = [];  // for response metadata only
     let coordByKey = null; // block|street → { lat, lng } for marker coords (distance path)
 
-    if (lat && lng) {
+    if (isArea) {
+      const blocks = findNearbyHdbBlocks(parseFloat(lat), parseFloat(lng), AREA_RADIUS_M);
+      scopeClause = ROWID_CLAUSE;
+      scopeParam = hdbRowidsForBlocks(blocks); // no blocks → '[]' → no rows, never a whole town
+      streetNames = [...new Set(blocks.map(b => b.street_name))];
+      coordByKey = {};
+      for (const b of blocks) coordByKey[`${b.block}|${b.street_name}`] = { lat: b.lat, lng: b.lng };
+    } else if (lat && lng) {
       const latF = parseFloat(lat);
       const lngF = parseFloat(lng);
       if (isSgCoord(latF, lngF)) {
@@ -931,7 +973,7 @@ app.get('/api/area-overview', (req, res) => {
     }
 
     // Fallback to single street name if no lat/lng or hdb_block_coords returned nothing
-    if (streetClause === '' && street) {
+    if (!isArea && streetClause === '' && street) {
       const matched = findDbStreets(street, townUpper);
       if (matched.length > 0) {
         streetClause = ` AND street_name IN (${matched.map(() => '?').join(',')})`;
@@ -949,9 +991,9 @@ app.get('/api/area-overview', (req, res) => {
     let summaryRowsQuery = `
       SELECT flat_type, resale_price, price_per_sqm
       FROM transactions
-      WHERE town = ? AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const summaryRowsParams = [townUpper, monthsAgo12];
+    const summaryRowsParams = [scopeParam, monthsAgo12];
     summaryRowsQuery = addFlatClause(summaryRowsQuery, summaryRowsParams);
     if (streetClause) { summaryRowsQuery += streetClause; summaryRowsParams.push(...streetParams); }
     const summaryRows = db.prepare(summaryRowsQuery).all(...summaryRowsParams);
@@ -996,16 +1038,16 @@ app.get('/api/area-overview', (req, res) => {
     const popularType = db.prepare(`
       SELECT flat_type, COUNT(*) as c
       FROM transactions
-      WHERE town = ? AND month >= ?
+      WHERE ${scopeClause} AND month >= ?
       GROUP BY flat_type ORDER BY c DESC LIMIT 1
-    `).get(townUpper, monthsAgo12);
+    `).get(scopeParam, monthsAgo12);
 
     // 3. Price percentiles — apply street + flat_type filter
     let priceQuery = `
       SELECT resale_price FROM transactions
-      WHERE town = ? AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const priceParams = [townUpper, monthsAgo12];
+    const priceParams = [scopeParam, monthsAgo12];
     priceQuery = addFlatClause(priceQuery, priceParams);
     if (streetClause) { priceQuery += streetClause; priceParams.push(...streetParams); }
     priceQuery += ' ORDER BY resale_price ASC LIMIT 10000';
@@ -1030,14 +1072,15 @@ app.get('/api/area-overview', (req, res) => {
         MIN(resale_price) as min_price,
         MAX(resale_price) as max_price
       FROM transactions
-      WHERE town = ? AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const trendParams = [townUpper, monthsAgo60];
+    const trendParams = [scopeParam, monthsAgo60];
     trendQuery = addFlatClause(trendQuery, trendParams);
     trendQuery += ' GROUP BY month ORDER BY month ASC';
     const trendData = db.prepare(trendQuery).all(...trendParams);
 
-    // Private property trend for related districts (dual-line chart)
+    // Private property trend for related districts (dual-line chart). Empty for a point search:
+    // its private figures come from /api/private/district-overview?lat=&lng=
     const relatedDistricts = TOWN_TO_DISTRICTS[townUpper] || [];
     let privateTrendData = [];
     if (relatedDistricts.length > 0) {
@@ -1089,7 +1132,7 @@ app.get('/api/area-overview', (req, res) => {
 
     // 6. Recent transactions — apply street + flat_type filter
     let recentTransactions;
-    if (streetClause) {
+    if (streetClause || isArea) {
       // Block-filtered search: latest 3 per block so EVERY block in the radius
       // gets a map marker — plain "newest 200" lets busy blocks crowd out quiet ones.
       let innerQuery = `
@@ -1100,9 +1143,9 @@ app.get('/api/area-overview', (req, res) => {
                  ORDER BY month DESC, resale_price DESC
                ) AS rn
         FROM transactions
-        WHERE town = ? AND resale_price IS NOT NULL
+        WHERE ${scopeClause} AND resale_price IS NOT NULL
       `;
-      const txParams = [townUpper];
+      const txParams = [scopeParam];
       innerQuery = addFlatClause(innerQuery, txParams);
       innerQuery += streetClause;
       txParams.push(...streetParams);
@@ -1112,7 +1155,7 @@ app.get('/api/area-overview', (req, res) => {
         FROM (${innerQuery})
         WHERE rn <= 3
         ORDER BY month DESC, resale_price DESC
-        LIMIT 400
+        LIMIT ${isArea ? 1500 : 400}
       `).all(...txParams);
     } else {
       let txQuery = `
@@ -1150,6 +1193,7 @@ app.get('/api/area-overview', (req, res) => {
 
     res.json({
       town: townUpper,
+      ...(isArea ? { radius_m: AREA_RADIUS_M } : {}),
       flat_type: flatTypeList.length > 0 ? flatTypeList.join(',') : 'ALL',
       street_filtered: streetNames.length > 0,
       street_names: streetNames,
@@ -1525,14 +1569,33 @@ app.get('/api/private/district-summary', (req, res) => {
  * GET /api/private/district-overview — Full overview for a district search
  * Returns private property data + HDB town data for the district
  * Query: ?district=16
+ *    or  ?lat=&lng= — private sales within AREA_RADIUS_M of a point (no HDB data)
  */
 app.get('/api/private/district-overview', (req, res) => {
   try {
-    const { district } = req.query;
-    if (!district) return res.status(400).json({ error: 'Missing district parameter' });
-    if (!/^\d{1,2}$/.test(district)) return res.status(400).json({ error: 'district must be a 1 or 2 digit number' });
+    const { district, lat, lng } = req.query;
+    const isArea = !district && !!lat && !!lng;
+    if (!district && !isArea) return res.status(400).json({ error: 'Missing district parameter' });
+    if (district && !/^\d{1,2}$/.test(district)) return res.status(400).json({ error: 'district must be a 1 or 2 digit number' });
 
-    const districtCode = district.padStart(2, '0');
+    const districtCode = isArea ? null : district.padStart(2, '0');
+    let scopeClause = 'district = ?';
+    let scopeParam = districtCode;
+    let areaProjects = [];
+    if (isArea) {
+      const latF = parseFloat(lat);
+      const lngF = parseFloat(lng);
+      if (!isSgCoord(latF, lngF)) {
+        return res.status(400).json({ error: 'Invalid coordinates — must be within Singapore' });
+      }
+      areaProjects = findNearbyPrivateProjects(latF, lngF);
+      const forProject = db.prepare(`
+        SELECT rowid AS id FROM transactions
+        WHERE project = ? AND street_name = ? AND dataset_source = 'URA_PRIVATE'
+      `);
+      scopeClause = ROWID_CLAUSE;
+      scopeParam = JSON.stringify(areaProjects.flatMap(p => forProject.all(p.project, p.street_name).map(r => r.id)));
+    }
     const monthsAgo12 = monthsAgoStr(12);
     const monthsAgo60 = monthsAgoStr(60);
 
@@ -1546,10 +1609,10 @@ app.get('/api/private/district-overview', (req, res) => {
         MAX(resale_price) as max_price
       FROM transactions
       WHERE dataset_source = 'URA_PRIVATE'
-        AND district = ?
+        AND ${scopeClause}
         AND resale_price IS NOT NULL
         AND month >= ?
-    `).get(districtCode, monthsAgo12);
+    `).get(scopeParam, monthsAgo12);
 
     if (!privateSummary || privateSummary.total_transactions === 0) {
       return res.json({ found: false, district: districtCode });
@@ -1566,13 +1629,13 @@ app.get('/api/private/district-overview', (req, res) => {
         MIN(month) as earliest,
         MAX(month) as latest
       FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND district = ?
+      WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
         AND resale_price IS NOT NULL AND month >= ?
         AND ${NOT_GENERIC_PROJECT}
       GROUP BY project
       ORDER BY tx_count DESC
       LIMIT 20
-    `).all(districtCode, monthsAgo12);
+    `).all(scopeParam, monthsAgo12);
 
     // Prices by property type
     const pricesByType = db.prepare(`
@@ -1584,10 +1647,10 @@ app.get('/api/private/district-overview', (req, res) => {
         ROUND(AVG(price_per_sqm)) as avg_psm,
         ROUND(AVG(floor_area_sqm), 1) as avg_area
       FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND district = ?
+      WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
         AND resale_price IS NOT NULL AND month >= ?
       GROUP BY flat_type, size_group ORDER BY avg_price
-    `).all(districtCode, monthsAgo12);
+    `).all(scopeParam, monthsAgo12);
 
     // Price trend (last 60 months)
     const trendData = db.prepare(`
@@ -1596,10 +1659,10 @@ app.get('/api/private/district-overview', (req, res) => {
         ROUND(AVG(resale_price)) as avg_price,
         ROUND(AVG(price_per_sqm), 0) as avg_psm
       FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND district = ?
+      WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
         AND resale_price IS NOT NULL AND month >= ?
       GROUP BY month ORDER BY month ASC
-    `).all(districtCode, monthsAgo60);
+    `).all(scopeParam, monthsAgo60);
 
     // Calculate trend
     let priceTrend = { '6m_change': 0, '1y_change': 0, '3y_change': 0, '5y_change': 0, direction: 'stable' };
@@ -1624,10 +1687,10 @@ app.get('/api/private/district-overview', (req, res) => {
     // Price distribution
     const allPrices = db.prepare(`
       SELECT resale_price FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND district = ?
+      WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
         AND resale_price IS NOT NULL AND month >= ?
       ORDER BY resale_price ASC LIMIT 10000
-    `).all(districtCode, monthsAgo12).map(r => r.resale_price);
+    `).all(scopeParam, monthsAgo12).map(r => r.resale_price);
 
     const pricePercentiles = {
       p10: percentile(allPrices, 10),
@@ -1657,13 +1720,13 @@ app.get('/api/private/district-overview', (req, res) => {
         resale_price, price_per_sqm, flat_model as tenure,
         remaining_lease_years, storey_range
       FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND district = ?
-        AND resale_price IS NOT NULL
+      WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
+        AND resale_price IS NOT NULL${isArea ? ' AND month >= ?' : ''}
       ORDER BY month DESC, resale_price DESC LIMIT 200
-    `).all(districtCode);
+    `).all(...(isArea ? [scopeParam, monthsAgo12] : [scopeParam]));
 
     // Project coordinates for map
-    const projectCoords = db.prepare(`
+    const projectCoords = isArea ? areaProjects : db.prepare(`
       SELECT project, street_name, latitude, longitude
       FROM project_coords WHERE district = ?
     `).all(districtCode);
@@ -1712,7 +1775,7 @@ app.get('/api/private/district-overview', (req, res) => {
       });
 
     // District label
-    const districtLabel = DISTRICT_LABELS[districtCode] || `D${districtCode}`;
+    const districtLabel = isArea ? null : (DISTRICT_LABELS[districtCode] || `D${districtCode}`);
 
     res.json({
       found: true,
@@ -2914,6 +2977,16 @@ app.get('/api/seo/metadata', (req, res) => {
       meta.og_url = meta.canonical;
       // Per-postal check URLs are user-specific — keep them out of the index
       if (route.startsWith('/check/')) meta.robots = 'noindex, follow';
+    } else if (route.startsWith('/mrt/')) {
+      const words = route.replace('/mrt/', '').replace(/[^a-z0-9]+/gi, ' ').trim();
+      const station = titleCase(words.toUpperCase());
+      meta.title = `Property Prices Near ${station} MRT — HDB & Condo Sales Within 800m | WorthIt`;
+      meta.description = `HDB resale and private property sales within 800m of ${station} MRT station, with median prices and price trends.`;
+      meta.canonical = `${SEO_BASE_URL}/mrt/${words.toLowerCase().replace(/ /g, '-')}`;
+      meta.og_title = meta.title;
+      meta.og_description = meta.description;
+      meta.og_url = meta.canonical;
+      meta.robots = 'noindex, follow'; // shareable, not a search landing page
     } else if (route === '/bto') {
       const townRows = db ? db.prepare(`
         SELECT DISTINCT town FROM bto_projects WHERE launch_id = (SELECT MAX(launch_id) FROM bto_projects)

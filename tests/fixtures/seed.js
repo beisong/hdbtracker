@@ -216,6 +216,8 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
   // TOA PAYOH blocks — give the town a centroid for /compare/ sitemap pairs (~9km from Bedok)
   insertBlock.run('10', 'TOA PAYOH RISE', 1.3350, 103.8480, '310010');
   insertBlock.run('30', 'TOA PAYOH CTRL 1', 1.3340, 103.8500, '310030');
+  // CENTRAL AREA block beside the Toa Payoh ones, so an 800m station search spans two towns
+  insertBlock.run('1', 'SELEGIE RD', 1.3330, 103.8490, '180001');
 
   // BTO projects — one priced (inside the BEDOK NORTH ST 1 cluster, so the 1000m
   // comps ladder finds the 3-ROOM/4-ROOM resale rows above), one upcoming (no

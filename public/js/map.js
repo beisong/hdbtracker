@@ -391,7 +391,7 @@ const TransactionMap = {
       const isBto = resolvedData.isBto;
       const pinColor = isBto ? '#f59e0b' : isPrivate ? '#a855f7' : '#ef4444';
       const pinShadow = isBto ? 'rgba(245,158,11,0.5)' : isPrivate ? 'rgba(168,85,247,0.5)' : 'rgba(239,68,68,0.5)';
-      const pinLabel = isBto ? '🏗️ BTO Site' : isPrivate ? '🏢 Project Location' : '📍 Your Search Location';
+      const pinLabel = isBto ? '🏗️ BTO Site' : isPrivate ? '🏢 Project Location' : resolvedData.isMrt ? '🚇 MRT Station' : '📍 Your Search Location';
 
       const postalMarker = L.marker([resolvedData.lat, resolvedData.lng], {
         icon: L.divIcon({
@@ -411,7 +411,7 @@ const TransactionMap = {
 
       const locationName = resolvedData.projectName || resolvedData.address || resolvedData.input || '';
       let pinPopupHtml = `
-        <div style="font-family:Inter,system-ui,sans-serif; font-size:12px; line-height:1.5; min-width:180px; max-height:300px; overflow-y:auto;">
+        <div ${resolvedData.isMrt ? 'data-mrt-station ' : ''}style="font-family:Inter,system-ui,sans-serif; font-size:12px; line-height:1.5; min-width:180px; max-height:300px; overflow-y:auto;">
           <div style="font-weight:700; font-size:13px; margin-bottom:4px; color:${pinColor};">${pinLabel}</div>
           <div>${locationName}</div>`;
 
@@ -448,8 +448,8 @@ const TransactionMap = {
 
     if (mapLoading) mapLoading.style.display = 'none';
 
-    // Restore MRT layer if it was visible
-    MrtOverlay.restoreIfNeeded(this.map);
+    // MRT lines: the user's last choice, else on for station pages only
+    MrtOverlay.restoreIfNeeded(this.map, !!resolvedData?.isMrt);
   },
 
   /** True when a "BLOCK STREET" key is the block a postal search resolved to ("BLOCK STREET SINGAPORE 123456") */
@@ -602,6 +602,13 @@ const MrtNearest = {
     return this._loading;
   },
 
+  MRT_LINES: ['NS', 'EW', 'NE', 'CC', 'DT', 'TE', 'CG'],
+
+  /** Searchable stations: at least one MRT line, so LRT-only stops are left out */
+  mrtStations(stations = this.stations) {
+    return (stations || []).filter(s => s.lines.some(l => this.MRT_LINES.includes(l)));
+  },
+
   /**
    * Pure: nearest station to (lat, lng) by haversine distance.
    * Returns { name, code, codes, distanceM, walkMin } or null when inputs/data are missing.
@@ -672,6 +679,7 @@ const MrtOverlay = {
   stations: null,
   layer: null,
   visible: false,
+  userChoice: null, // set by the Show/Hide button; overrides the per-page default
 
   lineColors: {
     'NS': '#D42E12', 'EW': '#009645', 'NE': '#9016B2',
@@ -704,27 +712,34 @@ const MrtOverlay = {
       if (!this.stations) return;
     }
 
-    this.visible = !this.visible;
+    this.visible = this.userChoice = !this.visible;
 
     // GA4 Event 7: toggle_mrt
     if (typeof gtag === 'function') gtag('event', 'toggle_mrt', { visible: this.visible });
 
+    if (this.visible) this.addTo(map);
+    else this.remove();
+    this.updateButton();
+  },
+
+  updateButton() {
     const label = document.getElementById('mrt-toggle-label');
     const dot = document.querySelector('#mrt-toggle-btn .w-2\\.5');
 
     if (this.visible) {
-      this.addTo(map);
       if (label) label.textContent = 'Hide MRT';
       if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-brand-400';
     } else {
-      this.remove();
       if (label) label.textContent = 'Show MRT';
       if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-green-500';
     }
   },
 
-  restoreIfNeeded(map) {
+  restoreIfNeeded(map, byDefault = false) {
+    this.stations = this.stations || MrtNearest.stations;
+    this.visible = this.userChoice ?? byDefault;
     if (this.visible) this.addTo(map);
+    this.updateButton();
   },
 
   addTo(map) {
@@ -757,6 +772,7 @@ const MrtOverlay = {
           const isLrt = ['BP', 'SE', 'SW', 'PE', 'PW'].includes(lineCode);
           this.layer.addLayer(L.polyline(smooth, {
             color: lineColor, weight: isLrt ? 2.5 : 4, opacity: isLrt ? 0.6 : 0.7,
+            interactive: false, // sales markers under a line stay clickable
             lineJoin: 'round', lineCap: 'round', smoothFactor: 1,
             dashArray: isLrt ? '6 4' : null,
           }));

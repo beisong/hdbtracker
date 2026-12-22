@@ -21,10 +21,10 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Postal search is broken on the live site (found 2026-12-22)**: OneMap search now returns 401 without
-  a token. HDB postcodes are fixed locally (`resolveHdbPostalCode()` uses our own data), **not deployed**.
-  Still broken: condo/other postcodes and `fetch_bto_blocks.py`. They need a server-side OneMap login that
-  renews its token (3-day life); the `.env` `ONEMAP_TOKEN` is unused and expired.
+- **Condo/other non-HDB postal codes don't resolve (since late 2026)**: OneMap search now returns 401
+  without a token. HDB codes use our own data (`resolveHdbPostalCode()`). The rest, and
+  `fetch_bto_blocks.py`, need a OneMap login that renews its token (3-day life); the `.env`
+  `ONEMAP_TOKEN` is unused and expired.
 - **Open bugs**: map deal-score colouring groups freehold with <75y leases (`map.js`
   `getLeaseTier(... || 0)`); `api.js` defines `getSeoMetadata` twice, so `head=1` is never sent
   (harmless, larger download); unexplained identical repeated URA resale rows (same
@@ -32,15 +32,15 @@
 - **Proposed, not built**: more internal links in bot HTML (town pages → `/compare/` and `/private/`;
   BTO and compare pages link to little else); committed `scripts/private_project_coords.csv` cache if
   landed pins flicker between nights (the nightly geocoding is capped at 600s).
-- **MRT station search** (`/mrt/<station>`, 2026-12-22): built and tested, **not deployed**. Deploy the API
-  before the frontend.
 - **Deferred by choice**: splitting `server/index.js` (see `progress.md`); 404s
   for unresolved deep routes; trimming BTO sitemap URLs.
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=39`)
+## Recent Changes (all deployed; live frontend `v=40`)
 
+- **2026-12-22 (v=40)**: MRT station search (`/mrt/<station>`, 800m); MRT station data corrected from LTA;
+  HDB postal codes from our own data; click an HDB price to check it; one map marker per searched block.
 - **2026-12-22 (docs only)**: prompt audit fixes to `CLAUDE.md` and the `seed-bto-launch` skill;
   memory bank trimmed; `FEATURES.md` added (feature-by-feature code map with a known-bugs appendix).
 - **Nov 2026, `v=39`**: room buttons grouped into 2/3/4/5+ RM everywhere; `/executive` pages retired;

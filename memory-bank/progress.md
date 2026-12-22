@@ -13,7 +13,7 @@
 - ✅ Dual-line $/sqft trend chart (HDB + private) with 6m/1y/3y/5y trend % (3-month rolling avg).
 - ✅ Price distribution histogram; filterable/sortable transactions (table on desktop, cards on mobile).
 - ✅ Map: deal-score coloured markers (HDB + private), MRT overlay, lease in popups, every block in
-  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time; MRT station search (800m, built, not deployed)
+  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time; MRT station search (800m)
   in every popup and mobile card.
 - ✅ Town comparison: `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]` — 2–3 towns side by side
   (median, $psf, 1y change, volume, most popular type) with one trend line per town.

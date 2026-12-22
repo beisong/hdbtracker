@@ -1,8 +1,5 @@
 # BTO data schema & dataset conventions
 
-Moved here from the retired `BTO.plan.md` §4 and CLAUDE.md's "Historical dataset coverage"
-section (2026-10-02).
-
 ## Seed file: `scripts/bto_launches.json`
 
 ```jsonc

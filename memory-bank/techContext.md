@@ -128,8 +128,6 @@ One row per BTO project × flat type, seeded from `scripts/bto_launches.json` (s
   loaded in memory by the server for post-MOP resale.
 - `feedback.db` — separate writable SQLite (`FEEDBACK_DB_PATH`, default next to `resale.db`) for
   in-app feedback; survives data refreshes.
-- `town_stats`, `monthly_medians`, `storey_adjustments` — precomputed by `download_data.py` but
-  currently unused by the server.
 
 ## Technical Constraints
 - **Cross-platform npm scripts**: `scripts/run-python.js` detects OS and uses correct venv path; `scripts/deploy-frontend.js` loads `.env` before wrangler for cross-platform auth

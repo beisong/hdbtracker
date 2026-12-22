@@ -5,11 +5,10 @@ description: Curate and seed a new HDB BTO launch into scripts/bto_launches.json
 
 # Seed a BTO launch
 
-Battle-tested runbook for adding one HDB BTO launch exercise to
-`scripts/bto_launches.json`. Follow in order — every gotcha below was hit for real at least once
-across the 20+ launches seeded so far (back to Feb 2021; pre-Oct-2024 launches use the older
+Runbook for adding one HDB BTO launch exercise to `scripts/bto_launches.json`. Follow in order; the
+gotchas below all happened on real launches. Launches before Oct 2024 use the older
 Non-Mature/Mature Town(s)/PLH classification system instead of Standard/Plus/Prime — preserve the
-real historical label as-is, don't force-map it).
+real historical label as-is, don't force-map it.
 
 Read `references/schema.md` (JSON schema, DB table, and historical dataset conventions) before
 starting if this is the first time running this skill in a session.
@@ -40,7 +39,7 @@ Annex A (pricing) URL — **try in this order, don't assume**:
    trying anything else.
 
 Download **both** PDFs (pricing annex + admin-details annex) directly into
-`/Users/weisong/Video/WorthOrNot/bto_launches_info/`, not the scratchpad — this repo directory is
+`bto_launches_info/`, not the scratchpad — this repo directory is
 the permanent archive the user references later. Name them
 `<launch_id>-annex-<letter>-<short-description>.pdf` using the exact `launch_id` (`YYYY-MM`) as the
 prefix, e.g. `2025-02-annex-a-pricing-details.pdf`, `2025-02-annex-b-admin-details.pdf`.
@@ -139,8 +138,8 @@ pagination on the category page). For 2009 and earlier, fall back to **btohq.com
 `bto-sales-launch/<mon>-<yyyy>-bto` tracker page** (lists every project name + combined unit total
 for that launch in its "Project Overview" paragraph) plus each project's own
 `bto-project-spec/<slug>` page (per-project total + 'from' prices, no per-type split) — this pattern
-held for Dec 2009 (SkyVille/SkyTerrace @ Dawson, Segar Grove, Montreal Dale) and both projects in
-this era commonly end up as null-placeholder rows since no per-type split is published anywhere.
+held for Dec 2009 (SkyVille/SkyTerrace @ Dawson, Segar Grove, Montreal Dale). For the per-type split,
+use the brochures described below.
 
 **sghousehub.wordpress.com systematically covered every BTO launch circa 2008-2010**, reproducing
 the full press release text (exact per-project unit counts and price ranges, not just headline
@@ -157,40 +156,9 @@ completely unrelated, much-older one. When date-windowed CDX search comes up emp
 search for `"HDB is launching" "<project name>"` or `"HDB Launches" "<project name>" BTO` is often
 more reliable than further CDX guessing.
 
-**kendata12345.wordpress.com's full launch roadmap back to Jan 2010** (found by fetching
-`kendata12345.wordpress.com/category/4-hdb-bto-flats-price-and-cost-analysis/`, which lists every
-post in category order, each post naming every project in that launch cluster) — use this instead
-of guessing search queries launch-by-launch. **The roadmap has confirmed gaps within 2010 too**
-(Feb, Nov, Dec 2010 are all missing from kendata's own list, found only via each recovered press
-release's own "next launch" preview sentence) — the full corrected 2010 sequence is: Jan (Limbang
-Green + Buangkok Vale) → Feb (Punggol Crest + Treegrove @ Woodlands) → May (Boon Lay Grove + Floral
-Spring @ Yishun) → Oct (Senja Parc View + Anchorvale Horizon) → Nov (Yishun Greenwalk) → Dec
-(Punggol Topaz) → Jan 2011. **Feb and May 2010's actual press releases were never found** despite
-exhaustive Wayback CDX search (unlike every other 2010-2011 gap, which all turned up eventually) —
-btohq.com's `bto-sales-launch/<mon>-<yyyy>-bto` tracker page (lists every project name + combined
-unit total for a launch) plus each project's own `bto-project-spec/<slug>` page (per-project total +
-'from' prices) was the fallback; both projects in each of those two launches ended up with
-null-placeholder split rows since no source gives per-type counts.
-- 2010: Jan — Limbang Green (Choa Chu Kang), Buangkok Vale (Hougang); May — Boon Lay Grove (Jurong
-  West); Oct — Senja Parc View (Bukit Panjang)
-- 2011: Jan — Golden Daisy (Bukit Batok); Mar — Boon Lay Fields (Jurong West), Compassvale Ancilla
-  (Sengkang) (kendata mislabels this cluster \"Jul 2011\" in its own index — verified via the actual
-  press release, issued 24 Mar 2011); Apr — Anchorvale Cove (Sengkang), Hougang Parkview (Hougang),
-  Montreal Ville (Sembawang), Waterway Terraces II (Punggol); Sep — Anchorvale Harvest & Fernvale
-  Rivergrove (Sengkang), Golden Peony (Jurong West), Teban View (Jurong East), Waterway Brooks &
-  Waterway Woodcress (Punggol), Yio Chu Kang Vista (Ang Mo Kio); Nov — Acacia Breeze (Yishun), Golden
-  Cassia (Bedok), Hougang Capeview & Hougang DewCourt (Hougang), Waterway Ridges & Waterway Banks
-  (Punggol), Fajar Spring (Bukit Panjang)
-**Always independently verify kendata's own month label against the actual press release** (search
-`HDB launches <headline unit count> BTO <project names>`) before trusting it — confirmed wrong once
-(the Mar 2011 cluster). **kendata's roadmap index is also incomplete, not just occasionally
-mislabeled** — confirmed missing both Nov 2010 (Yishun Greenwalk) and Dec 2010 entirely, silently
-jumping from Oct 2010 straight to Jan 2011. Don't treat it as an authoritative launch list: every
-recovered press release ends with an "next BTO launch in <month>: ~N flats in <towns>" preview
-sentence — treat THAT as the authoritative pointer to the next-earlier (or next-later, depending on
-direction) launch, and verify it exists in your dataset / kendata's index before assuming continuity.
-When backfilling and a gap between two already-added launches turns up this way, fill it immediately
-out of strict chronological order before continuing further, so gaps don't compound.
+**Don't use kendata12345's post list as an index of launches**: it has gaps and at least one wrong
+month label. Take the list of launches from `housingmap.sg/bto/` (below) and cross-check it against
+the "next BTO launch in <month>" sentence that closes each press release.
 
 **Before reaching for kendata12345's rasterized images, check whether they hosted the real Annex A
 PDF instead** — for some launches (confirmed: Jan 2012) their uploads directory has the actual
@@ -202,9 +170,8 @@ search `kendata12345.wordpress.com "<Month> <Year>" annex pdf` or `site:kendata1
 every project in the launch, no per-project gaps, no reconciliation math needed.
 
 **If a specific project's total is confirmed (by reconciliation + an independent source like
-btohq.com) but its per-flat-type split genuinely cannot be found anywhere** (confirmed once: Punggol
-Edge, May 2012 — an integrated BTO+rental project that kendata12345's image gallery skipped even
-though it covered every other project in the same launch), don't fabricate a split for an *official*
+btohq.com) but its per-flat-type split genuinely cannot be found anywhere**, including the
+housingmap.sg brochures below, don't fabricate a split for an *official*
 launch either — reuse the same `resale_flat_type: null` / `floor_area_sqm: null` / `price_min: null`
 / `price_max: null` placeholder-row pattern documented below for provisional launches (bto_label
 naming the flat types involved, e.g. `"3-Room / 4-Room / 5-Room (split unrecoverable)"`). The
@@ -213,13 +180,10 @@ for null price/area — verified via `/api/bto/project-overview` spot-check, no 
 exhausted search trail in the launch's `_curation_note` so a future session doesn't re-attempt the
 same dead ends.
 
-**Before falling back to a null-placeholder row, try `housingmap.sg/bto/`'s historical brochures —
-this is now the PRIMARY fallback, not a last resort.** `https://www.housingmap.sg/bto/` is a single
-page listing **every BTO launch back to April 2001** (project name, town, exact launch date, total
-units, `info` and `plans` brochure links) — far more complete than kendata12345 (stops at 2010) or
-ad-hoc web searches, and it's how all 8 of this backfill's original null-placeholder cases (Punggol
-Edge, Ping Yi Greens, Waterway Banks, Fajar Spring, Punggol Crest, Treegrove @ Woodlands, Boon Lay
-Grove, Floral Spring @ Yishun) were later upgraded to exact data. Two brochure types per project,
+**Before falling back to a null-placeholder row, try `housingmap.sg/bto/`'s historical brochures.**
+`https://www.housingmap.sg/bto/` is a single page listing **every BTO launch back to April 2001**
+(project name, town, exact launch date, total units, `info` and `plans` brochure links) — far more
+complete than kendata12345 or ad-hoc web searches. Two brochure types per project,
 both worth checking:
 - **`<Project_Name>_Maps&Plans.pdf`** — has a per-block "Unit Distribution" table (exact units by
   flat type) on an early page (~page 2-3 of the PDF); render with the `Read` tool's `pages` param.
@@ -265,7 +229,7 @@ independently-known project/site totals before trusting it.
 ## 2. Extract the data
 
 ```bash
-/Users/weisong/Video/WorthOrNot/venv/bin/python3 -c "
+venv/bin/python3 -c "
 from pypdf import PdfReader
 r = PdfReader('<path>.pdf')
 for i, p in enumerate(r.pages):
@@ -428,6 +392,7 @@ HDB's official Annex A is published, by re-running steps 1–8 above.
 1. `npm test` green.
 2. Update the BTO Dataset summary in `memory-bank/activeContext.md` (counts / one line per launch
    at most — per-launch detail belongs in the launch's `_curation_note`, not the memory bank).
+   Skip this in a cloud/PR session: CLAUDE.md forbids `memory-bank/` edits there.
 3. For a launch old enough to be past MOP, run `python scripts/fetch_bto_blocks.py` so its
    project pages get the resale section.
 4. Do not commit, push, deploy, or bump `?v=` unless the user explicitly asks.

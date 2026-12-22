@@ -4,19 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # System Instructions
 
-You are executing inside a project that utilizes a standardized "Memory Bank" workflow framework. Your memory reset cycle is mitigated by keeping documentation updated in the `memory-bank/` directory. Do not deploy unless I asked you to do so.
+Project status, history and background live in `memory-bank/`. Do not deploy unless I asked you to do so.
 
-### Core Directive
-Before executing any tasks, you MUST read the existing memory bank files located at the root of the project to understand the current architecture, tech stack, and progress:
-- `memory-bank/projectbrief.md`
-- `memory-bank/productContext.md`
-- `memory-bank/systemPatterns.md`
-- `memory-bank/techContext.md`
-- `memory-bank/activeContext.md`
-- `memory-bank/progress.md`
+### Memory bank
+Read the files the task needs:
+- `memory-bank/activeContext.md`, "Current Focus & Next Steps" section only: read before changing code
+- `memory-bank/progress.md`: what works, what is outstanding, backlink playbook
+- `memory-bank/systemPatterns.md`, `memory-bank/techContext.md`: architecture and tech stack
+- `memory-bank/projectbrief.md`, `memory-bank/productContext.md`: goals and users
+
+`FEATURES.md` maps each feature to its code. Read only the section you need, and trust function names over line numbers.
 
 ### Maintenance Directive
-When a task is completed, or when the user asks you to update the status, you are responsible for updating `activeContext.md` and `progress.md` to reflect the current state of the workspace, what was changed, and what next steps remain. Do not alter architecture or tech stack notes unless structural changes were deliberately made.
+When a task is completed, or when the user asks you to update the status, you are responsible for updating `activeContext.md` and `progress.md` to reflect the current state of the workspace, what was changed, and what next steps remain. Keep both short: one or two lines per change, and delete finished items instead of marking them done. Do not alter architecture or tech stack notes unless structural changes were deliberately made.
 
 ### Cloud / PR sessions (claude.ai/code)
 These override the Maintenance Directive above when you are working on a branch for a PR:
@@ -51,15 +51,8 @@ npm run test:smoke      # Smoke tests against live worthit-api.fly.dev (19 tests
 npm run test:smoke-local # Smoke tests against localhost:3000
 ```
 
-To update data on production (zero-downtime):
-```bash
-python scripts/download_data.py        # Build DB locally (Fly.io has too little RAM)
-# In Python/SQLite before uploading:
-# PRAGMA wal_checkpoint(TRUNCATE);     # Flush WAL into main file first!
-fly ssh sftp put server/db/resale.db /data/resale.db.new
-fly ssh console -C "mv /data/resale.db.new /data/resale.db"
-fly machines restart
-```
+To update data on production, run `npm run download`, then `npm run deploy:data`. Never upload a DB built by
+`download-hdb` alone: it recreates the file without URA rows, so production would lose all private-property data.
 
 ## Architecture
 
@@ -85,7 +78,7 @@ Cloudflare Pages (public/)          Fly.io (server/)
 
 Single SQLite file (`server/db/resale.db`), opened read-only in WAL mode. One `transactions` table holds both HDB and private property records, distinguished by `dataset_source` column (`'URA_PRIVATE'` vs HDB records). A `project_coords` table stores lat/lng for private property projects.
 
-The DB is never bundled in Docker — it lives on a Fly.io persistent volume at `/data/resale.db`. Run `npm run download-hdb` locally to generate it.
+The DB is never bundled in Docker — it lives on a Fly.io persistent volume at `/data/resale.db`. Run `npm run download` locally to generate it.
 
 ## Key Patterns
 
@@ -97,7 +90,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **Map marker coords**: `/api/area-overview` attaches `lat`/`lng` to every transaction it returns (from `hdb_block_coords`), so `map.js` places HDB markers without geocoding; there is no geocoding endpoint, and transactions without `lat`/`lng` are simply not plotted. Block-filtered searches (postal/street) return the latest **3 transactions per block** (window function, cap 400) so every block in the radius gets a marker; town searches keep newest-200. `project_coords` is keyed by **(project, street_name)** — URA files every unnamed landed sale as `LANDED HOUSING DEVELOPMENT` (and some flats as `RESIDENTIAL APARTMENTS`) across hundreds of streets, so a project-only key pinned them all on one street; the frontend `App.privateAddress()` shows only the street for these generic names and joins coords via `App.coordKey(project, street)`. The server's `GENERIC_PRIVATE_PROJECTS` / `NOT_GENERIC_PROJECT` keeps these names out of every project list (top projects, autocomplete, slug resolution, sitemap, bot district pages) while their sales still count in area stats — the list is duplicated in `download_ura_data.py` and `app.js`, keep all three in sync. Private `remaining_lease_years` is measured **at the sale** (`parse_tenure(tenure, sale_year)`), matching data.gov.sg's HDB value — never against a fixed or current year. Private markers come from `/api/nearby-hdb` `nearby_projects` (true 800m haversine radius, ≤40 projects, `dist_m` attached) and are added only after `TransactionMap.load()` resolves — `addNearbyProjects()` no-ops if the map isn't initialized.
 
-**SEO for bots** (`functions/[[path]].js`): Cloudflare edge function detects crawlers via User-Agent regex, fetches metadata from Fly.io (`/api/seo/metadata`), and injects `<title>`, `<meta>`, OpenGraph, and JSON-LD into the HTML before serving. Normal users get the SPA directly. The SPA sets its own `<title>`/description from the same endpoint (`/api/seo/metadata?route=&head=1`, in `_applySeoMetadata()`) so JS-rendering crawlers see the same title as non-rendering ones — edit titles only in the server's metadata branches. Private project slugs resolve exactly first (`slugToProject()` slug map), fuzzy LIKE only as a fallback; BTO slugs likewise via `slugToBtoProject()` (`/api/bto/project-overview?slug=`, used by the `/bto/<slug>` route and BTO autocomplete before falling back to `search()`). If the API returns 503 or an empty URL list, the edge sitemap returns 503 rather than an empty sitemap. Metadata is memoized per route in the **edge Cache API** (24h, `waitUntil`, complete payloads only) because the API machine auto-stops; on a cold miss the edge waits 8s, then returns `503` + `Retry-After: 300` to crawlers (link-preview bots get the page with the static title instead).
+**SEO for bots** (`functions/[[path]].js`): Cloudflare edge function detects crawlers via User-Agent regex, fetches metadata from Fly.io (`/api/seo/metadata`), and injects `<title>`, `<meta>`, OpenGraph, and JSON-LD into the HTML before serving. Normal users get the SPA directly. The SPA sets its own `<title>`/description from the same endpoint (`/api/seo/metadata?route=&head=1`, in `_applySeoMetadata()`) so JS-rendering crawlers see the same title as non-rendering ones — edit titles only in the server's metadata branches. Private project slugs resolve exactly first (`slugToProject()` slug map), fuzzy LIKE only as a fallback; BTO slugs likewise via `slugToBtoProject()` (`/api/bto/project-overview?slug=`, used by the `/bto/<slug>` route and BTO autocomplete before falling back to `search()`). If the API returns 503 or an empty URL list, the edge sitemap returns 503 rather than an empty sitemap. Metadata is memoized per route in the **edge Cache API** (24h, `waitUntil`, complete payloads only) because the API can be cold after a deploy or restart; on a cold miss the edge waits 8s, then returns `503` + `Retry-After: 300` to crawlers (link-preview bots get the page with the static title instead).
 
 **Crawl control** (`functions/[[path]].js` + `server/index.js`): the edge serves a real **404** for any extension-less path that isn't a known SPA route shape (`SPA_ROUTE_PATTERNS`; deep routes that fail to resolve stay 200 + server `noindex`), so junk URLs like `/foo/bar/baz` or `/_headers` can't burn crawl budget. All `/api/*` responses carry `X-Robots-Tag: noindex, nofollow` (set in the edge `proxyApi()` and a matching Express middleware) — a header, not a robots `Disallow`, so Googlebot's renderer can still fetch `/api/*` (the same-origin render fix). `robots.txt` (kept in sync between `public/robots.txt` and the edge generator) also `Disallow: /_headers`.
 
@@ -107,7 +100,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **Units**: DB stores sqm/psm. All display values are converted to sqft/psf via `sqmToSqft()` / `psmToPsf()` helpers in `app.js` (factor: 1 sqm = 10.7639 sqft). DB schema and server SQL are unchanged.
 
-**Flat type selection**: five buttons — All, 2 RM, 3 RM, 4 RM, 5 RM+ — multi-select (empty Set = All). Each button is a *group* of real flat types (`ROOM_GROUPS` in `app.js`, `FLAT_GROUPS` in `server/index.js` — keep in sync): 2 RM = 1-room + 2-room, 5 RM+ = 5-room + Executive + 3Gen (`MULTI-GENERATION`). `selectedFlatTypes` holds group keys; `_getFlatTypeParam()` expands them to the comma-separated real types the server's `flat_type` param takes (`addFlatClause()` builds `= ?` or `IN (?,?)`). The same groups drive `/hdb/<town>/<2-5>-room` pages (title "5 Room+"; `/executive` pages were retired — the edge returns 404 for `/hdb/<town>/executive` and `/compare/…/executive`, and the sitemap omits them), compare pages, BTO pages (`_renderBtoFiltered()`: flat cards, vs-resale table, post-MOP resales, nearby HDB markers; Studio = 2 RM, unsplit "4-Room / 5-Room" rows show under both) and the transaction list (`applyTransactionFilters()`; private rows are grouped by floor area — <65 / 65–85 / 85–110 / 110+ sqm, landed always 5 RM+ — matching `estimateBedrooms()`). Price cards and private summaries/medians are unfiltered by design. Private price cards are one per property type × size group (`PRIVATE_SIZE_GROUP` SQL in `server/index.js`, same cut-offs → `size_group`), because one average over a mixed project (e.g. 40–160 sqm) gave a misleading single "~2-bed" label.
+**Flat type selection**: five buttons — All, 2 RM, 3 RM, 4 RM, 5 RM+ — multi-select (empty Set = All). Each button is a *group* of real flat types (`ROOM_GROUPS` in `app.js`, `FLAT_GROUPS` in `server/index.js` — keep in sync): 2 RM = 1-room + 2-room, 5 RM+ = 5-room + Executive + 3Gen (`MULTI-GENERATION`). `selectedFlatTypes` holds group keys; `_getFlatTypeParam()` expands them to the comma-separated real types the server's `flat_type` param takes (`addFlatClause()` builds `= ?` or `IN (?,?)`). The same groups drive `/hdb/<town>/<2-5>-room` pages (title "5 Room+"; `/executive` pages were retired — the edge returns 404 for `/hdb/<town>/executive` and `/compare/…/executive`, and the sitemap omits them), compare pages, BTO pages (`_renderBtoFiltered()`: flat cards, vs-resale table, post-MOP resales, nearby HDB markers; Studio = 2 RM, unsplit "4-Room / 5-Room" rows show under both) and the transaction list (`applyTransactionFilters()`; private rows are grouped by floor area — <65 / 65–85 / 85–110 / 110+ sqm, landed always 5 RM+ — matching `estimateBedrooms()`). HDB and BTO price cards follow the selected flat types; private price cards and summaries/medians are unfiltered by design. Private price cards are one per property type × size group (`PRIVATE_SIZE_GROUP` SQL in `server/index.js`, same cut-offs → `size_group`), because one average over a mixed project (e.g. 40–160 sqm) gave a misleading single "~2-bed" label.
 
 **Valuation / Check My Price** (`GET /api/valuation`): subject block by `postal` or `block`+`street` (from `hdb_block_coords`). Without `price` returns `block_facts` (flat types, standard areas, storey ranges, remaining lease — all inferred from the block's transaction history; lease = newest tx's `remaining_lease_years` minus elapsed time, NOT `lease_commence_date` which the test fixture lacks). With `price`: comps ladder 500m → 1000m → drop lease band → town fallback (12-month window, lease ±10y, `MIN_COMPS=8`); comps storey-adjusted via lease-banded town×type buckets (`computeStoreyFactor`, clamped ±10%); `deal_score = clamp(50 − 250×deviation, 0, 100)` (≥70 Good deal / 45–69 Fair / <45 Premium). Frontend: `#valuation-section` card (`index.html`), shown after postal searches and via 💰 buttons on transaction rows; deep link `/check/<postal>?price=` (noindex, canonical → `/check`).
 
@@ -117,7 +110,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **BTO project resale (post-MOP)**: `scripts/bto_project_blocks.json` maps each BTO project to its real HDB blocks, generated by `python scripts/fetch_bto_blocks.py` from OneMap search's `BUILDING` field (HDB precinct name, e.g. every Punggol Regalia block has `BUILDING = "PUNGGOL REGALIA"`) — don't use radius/lease-year guessing, it mis-assigns blocks in dense BTO estates. The script is incremental (skips projects already in the file; `--refresh` / `--project NAME` to re-query), only queries projects plausibly past MOP (launch + `waiting_months` (default 48) + 60 months), newest first, and throttles OneMap (1.5s gap, backoff on empty/non-JSON responses — OneMap silently rate-limits). It splits combined names (`A & B`, `X I & II`, `A, B & C @ Town`), strips `(PHASE N)`/`(MON YYYY)` suffixes, retries `ST`→`SAINT`, resolves postal → `hdb_block_coords` for the transactions street spelling, and drops blocks whose lease year falls outside launch+1..+8 (precinct names reused by 1970s–90s blocks at upgrading; shared names like SEGAR MEADOWS across two exercises are split by closest launch year) into a `dropped` list for review. Entries with `"source": "manual"` are hand-curated for OneMap misses and never overwritten. The server loads it in-memory (`BTO_PROJECT_BLOCKS`, env `BTO_BLOCKS_PATH` overrides — tests use `tests/fixtures/bto_project_blocks.json`), so an **API deploy** ships changes, no DB rebuild. `btoProjectResale()` adds `project_resale` to `/api/bto/project-overview` — the project's own resales (≤200 newest), per-flat-type 12-month median vs launch-price midpoint — but only counts transactions with **remaining lease < 95 years** (MOP gate; `BTO_MOP_REMAINING_LEASE`); null otherwise. Frontend `renderBtoProjectResale()` fills `#bto-resale-container`; the bot SEO page for a post-MOP project switches its title to "<Project> Resale Prices" and adds a resale FAQ + latest-10 table. Re-run the fetch script periodically to pick up projects as they reach MOP.
 
-**Town comparison** (`/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`, 2–3 towns; flat type `2-room`…`executive`): `App` compare methods in `app.js` (`#compare-section`, "+ Compare" select `#compare-add-select` on HDB results) fetch `/api/area-overview` per town in parallel — no dedicated endpoint. URL is canonicalised to alphabetical order with `replaceState`. `charts.js` `renderTrendChart()` also accepts `{ canvasId, series: [...] }`. SEO: `/compare/` branch in `/api/seo/metadata` (invalid/duplicate towns → noindex) and ~50 adjacent-town pairs in the sitemap (3 nearest by block centroid + same-district pairs); `/compare/` is in the edge `SPA_ROUTE_PATTERNS`.
+**Town comparison** (`/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`, 2–3 towns; flat type `2-room`…`5-room`): `App` compare methods in `app.js` (`#compare-section`, "+ Compare" select `#compare-add-select` on HDB results) fetch `/api/area-overview` per town in parallel — no dedicated endpoint. URL is canonicalised to alphabetical order with `replaceState`. `charts.js` `renderTrendChart()` also accepts `{ canvasId, series: [...] }`. SEO: `/compare/` branch in `/api/seo/metadata` (invalid/duplicate towns → noindex) and ~50 adjacent-town pairs in the sitemap (3 nearest by block centroid + same-district pairs); `/compare/` is in the edge `SPA_ROUTE_PATTERNS`.
 
 **Nearest MRT** (`MrtNearest` in `map.js`): one shared fetch of `/data/mrt_stations.json` (also used by the MRT overlay), haversine nearest station, label "🚇 450m to Bishan (NS17) · ~6 min walk" (80 m/min). Added to every map popup via a `popupopen` hook and to mobile cards when the transaction has `lat`/`lng`.
 
@@ -129,7 +122,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **Historical dataset coverage**: `bto_launches.json` spans April 2001 → present (121 launches, 474 projects). Older entries deliberately allow null application dates, null coordinates (cancelled sites), null `resale_flat_type` rows, `(MONTH YEAR)`/`(PHASE N)` project-key suffixes for reused names, and letter-suffixed `launch_id`s (`2008-12a`/`2008-12b`) for same-month exercises — full rules in `.claude/skills/seed-bto-launch/references/schema.md`. Read it before touching BTO data or `launchStatus()`.
 
-**Trend charts**: dual-line (blue HDB + purple private) for town/district searches; single line for project search. Y-axis is $/sqm (`avg_psm`) — size-neutral. Trend % uses 3-month rolling avg at each end of the window.
+**Trend charts**: dual-line (blue HDB + purple private) for town/district searches; single line for project search. Y-axis is $/sqft (`avg_psm` converted by `App.psmToPsf`) — size-neutral. Trend % uses 3-month rolling avg at each end of the window.
 
 **Frontend cache busting**: `public/_headers` sets `index.html` to `no-cache, must-revalidate`; JS/CSS to `max-age=31536000, immutable`. `?v=N` query strings on all local `<script>`/`<link>` tags. `npm run deploy` / `deploy:frontend` bump `N` automatically (`scripts/bump-version.js`, which also updates the number below) — don't bump it by hand. Current: `v=39`.
 
@@ -143,4 +136,4 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 ## Known Issues
 
-- **Cold-start SEO fallback (fixed 2026-10-24, frontend `v=31`)**: Fly auto-stops the API (`min_machines_running = 0`), so a cold `/api/seo/metadata` call can exceed the edge timeout. `functions/[[path]].js` now memoizes metadata in the edge Cache API (24h, `waitUntil`, complete payloads only), waits 8s, and on failure returns `503` + `Retry-After: 300` to search/AI crawlers — link-preview bots (Twitter/Slack/Facebook/…) still get the real page with the static title. **Never call `injectMeta()` with a partial object**: it used to emit `<title>undefined</title>` plus homepage content on every deep URL, which is what GSC reported as "Crawled – currently not indexed" (Google: 856 submitted / 0 indexed; Bing had 384 indexed). The cache means each route pays the cold start once per data centre per 24h; an uncached route's first crawl usually 503s. Since 2026-11-04 `fly.toml` sets `min_machines_running = 1` (always-on, ~US$2–3/month), so cold starts only happen on deploys/restarts; the edge cache + 503 path stays as the fallback.
+- **Cold-start SEO fallback**: `fly.toml` sets `min_machines_running = 1`, so cold starts only happen on deploys/restarts; the edge cache + 503 path (see "SEO for bots") is the fallback for those. **Never send search crawlers a page with partial metadata**: it puts the homepage title and content on a deep URL. Only link-preview bots get that fallback.

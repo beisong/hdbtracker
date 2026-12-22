@@ -587,7 +587,12 @@ const MrtNearest = {
       if (typeof fetch !== 'function') return Promise.resolve(null);
       this._loading = fetch('/data/mrt_stations.json')
         .then(resp => resp.json())
-        .then(stations => { this.stations = stations; return stations; })
+        .then(stations => {
+          // `opens` = announced opening date; the station stays hidden until then
+          const today = new Date().toISOString().slice(0, 10);
+          this.stations = stations.filter(s => !s.opens || s.opens <= today);
+          return this.stations;
+        })
         .catch(err => {
           console.warn('Failed to load MRT stations:', err.message);
           this._loading = null; // allow a later retry
@@ -671,21 +676,21 @@ const MrtOverlay = {
   lineColors: {
     'NS': '#D42E12', 'EW': '#009645', 'NE': '#9016B2',
     'CC': '#FA9E0D', 'DT': '#005EC4', 'TE': '#9D5B25',
-    'CG': '#009645', 'CE': '#FA9E0D',
+    'CG': '#009645',
     'BP': '#7B7B7B', 'SE': '#9C8B7A', 'SW': '#A89B8A', 'PE': '#7BA09C', 'PW': '#7B9C8B',
   },
 
   lineNames: {
     'NS': 'North-South', 'EW': 'East-West', 'NE': 'North East',
     'CC': 'Circle', 'DT': 'Downtown', 'TE': 'Thomson-East Coast',
-    'CG': 'Changi Airport Br', 'CE': 'Circle Ext', 'BP': 'Bukit Panjang LRT',
+    'CG': 'Changi Airport Br', 'BP': 'Bukit Panjang LRT',
     'SE': 'Sengkang LRT East', 'SW': 'Sengkang LRT West', 'PE': 'Punggol LRT East', 'PW': 'Punggol LRT West',
   },
 
   lineSegments: {
     'NS': [[1, 28]], 'EW': [[1, 33]], 'CG': [[0, 2]],
-    'NE': [[1, 17]], 'CC': [[1, 30]], 'CE': [[1, 2]],
-    'DT': [[1, 35]], 'TE': [[1, 29]],
+    'NE': [[1, 18]], 'CC': [[1, 34]],
+    'DT': [[1, 37]], 'TE': [[1, 31]],
     'BP': [[1, 13]], 'SE': [[0, 5]], 'SW': [[0, 8]], 'PE': [[0, 7]], 'PW': [[0, 7]],
   },
 
@@ -746,7 +751,8 @@ const MrtOverlay = {
 
         if (lineStations.length >= 2) {
           let latlngs = lineStations.map(s => [s.lat, s.lng]);
-          if (isLoop) latlngs.push(latlngs[0]);
+          // The Circle Line closes at Promenade (CC4); LRT loops close at their first stop
+          if (isLoop) latlngs.push(latlngs[lineCode === 'CC' ? 3 : 0]);
           const smooth = this.catmullRomSpline(latlngs, 12);
           const isLrt = ['BP', 'SE', 'SW', 'PE', 'PW'].includes(lineCode);
           this.layer.addLayer(L.polyline(smooth, {

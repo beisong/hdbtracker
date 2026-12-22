@@ -395,6 +395,41 @@ function monthsAgoStr(months) {
   return `${ry}-${String(rm).padStart(2, '0')}`;
 }
 
+/** HDB postal code → block, from our own data (OneMap needs a token). Null when we don't know the code. */
+function resolveHdbPostalCode(postalCode) {
+  const rows = db.prepare(`
+    SELECT h.block, h.street_name, h.lat, h.lng,
+           (SELECT t.town FROM transactions t
+            WHERE t.block = h.block AND t.street_name = h.street_name AND t.dataset_source != 'URA_PRIVATE' LIMIT 1) AS town
+    FROM hdb_block_coords h WHERE h.postal = ?
+  `).all(postalCode);
+  // A few codes cover two blocks: prefer one with sales. A block with none gets its town from the nearest that has.
+  const row = rows.find(r => r.town) || rows[0];
+  if (!row) return null;
+  const town = row.town || nearestHdbTown(row.lat, row.lng);
+  if (!town) return null;
+  return {
+    town,
+    address: `${row.block} ${row.street_name} SINGAPORE ${postalCode}`,
+    road: row.street_name,
+    building: null,
+    lat: row.lat,
+    lng: row.lng,
+  };
+}
+
+/** Town of the closest HDB block within 500m that has sales */
+function nearestHdbTown(lat, lng) {
+  const townOf = db.prepare(`
+    SELECT town FROM transactions WHERE block = ? AND street_name = ? AND dataset_source != 'URA_PRIVATE' LIMIT 1
+  `);
+  for (const b of findNearbyHdbBlocks(lat, lng).slice(0, 25)) {
+    const town = townOf.get(b.block, b.street_name)?.town;
+    if (town) return town;
+  }
+  return null;
+}
+
 // OneMap SG postal code → road name + lat/lng lookup
 async function resolvePostalCode(postalCode) {
   try {
@@ -681,7 +716,10 @@ app.get('/api/resolve', async (req, res) => {
     const isPostalCode = /^\d{6}$/.test(input);
 
     if (isPostalCode) {
-      // 6-digit postal code → OneMap API
+      const hdb = resolveHdbPostalCode(input);
+      if (hdb) return res.json({ resolved: true, input, ...hdb });
+
+      // Not an HDB block we know (condo, landed, shop…) → OneMap API
       const result = await resolvePostalCode(input);
       if (!result) {
         return res.json({ resolved: false, input, message: 'Postal code not found' });

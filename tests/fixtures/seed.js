@@ -208,6 +208,8 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
   insertBlock.run('500', 'BEDOK NORTH ST 1', 1.3254, 103.9304, '460500');
   insertBlock.run('700', 'BEDOK NORTH ST 1', 1.3256, 103.9306, '460700');
   insertBlock.run('900', 'BEDOK NORTH ST 1', 1.3258, 103.9308, '460900');
+  // Block with no sales, beside the ones above — its town must come from its neighbours
+  insertBlock.run('950', 'BEDOK NORTH ST 1', 1.3259, 103.9309, '460950');
   // BEDOK SOUTH AVE 1 blocks — ~2km away from BEDOK NORTH ST 1
   insertBlock.run('300', 'BEDOK SOUTH AVE 1', 1.3100, 103.9200, '460300');
   insertBlock.run('400', 'BEDOK SOUTH AVE 1', 1.3102, 103.9202, '460400');

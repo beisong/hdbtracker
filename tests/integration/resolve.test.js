@@ -51,6 +51,22 @@ describe('GET /api/resolve', () => {
     expect(res.body.town).toBe('TOA PAYOH');
   });
 
+  it('HDB postal code resolves from our own data, without calling OneMap', async () => {
+    const realFetch = global.fetch;
+    global.fetch = () => { throw new Error('network call'); };
+    try {
+      const res = await request.get('/api/resolve?q=460100');
+      expect(res.body).toMatchObject({
+        resolved: true, town: 'BEDOK', road: 'BEDOK NORTH ST 1', lat: 1.3250, lng: 103.9300,
+      });
+      expect(res.body.address).toMatch(/^100 BEDOK NORTH ST 1/); // the client pins the block from this
+      // A block that has never sold still opens, using its neighbours' town
+      expect((await request.get('/api/resolve?q=460950')).body).toMatchObject({ resolved: true, town: 'BEDOK' });
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+
   it.skip('6-digit postal code calls OneMap (external API — skip in CI)', async () => {
     // Would call https://www.onemap.gov.sg — skipped to avoid external dependency
     const res = await request.get('/api/resolve?q=560001');

@@ -13,7 +13,7 @@
 - ✅ Dual-line $/sqft trend chart (HDB + private) with 6m/1y/3y/5y trend % (3-month rolling avg).
 - ✅ Price distribution histogram; filterable/sortable transactions (table on desktop, cards on mobile).
 - ✅ Map: deal-score coloured markers (HDB + private), MRT overlay, lease in popups, every block in
-  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time
+  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time; MRT station search (800m, built, not deployed)
   in every popup and mobile card.
 - ✅ Town comparison: `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]` — 2–3 towns side by side
   (median, $psf, 1y change, volume, most popular type) with one trend line per town.
@@ -40,23 +40,15 @@
 - ✅ Daily automated data refresh (GitHub Actions → build → gzip → SFTP → atomic swap → restart).
 - ✅ Light/dark theme; mobile UX (jump bar, FAB, share, card tap → map highlight).
 - ✅ In-app feedback → separate `feedback.db`; GA4 with SPA page views + custom events.
-- ✅ 386 unit + integration tests + 141 pytest tests (data scripts) + 19 smoke tests; every deploy
+- ✅ 413 unit + integration tests + 141 pytest tests (data scripts) + 19 smoke tests; every deploy
   gated on `npm test`.
 - ✅ Nightly refresh fails loudly on partial downloads and refuses to deploy a short DB.
 
 ## Outstanding
 
-### Features
-- 🔲 **MRT search, phase B (~1–2 days)**: MRT branch in `/api/resolve` after exact-town match
-  (bare "bishan" → town; "bishan mrt" / "bishan station" / "NS17" → station), autocomplete entries
-  with an MRT badge, then reuse the postal pipeline (`/api/area-overview?lat=&lng=`) with an optional
-  `radius` param (800m for MRT, capped ≤1000m). Route `/mrt/<station-slug>` + SEO branch + ~180
-  sitemap entries.
-  - **Gotcha**: `public/data/mrt_stations.json` is frontend-only and `.dockerignore` excludes
-    `public/`, so the API can't read it — keep a canonical copy at `server/data/mrt_stations.json`
-    with a sync-check test.
-
 ### Engineering
+- 🔲 `npm test` is flaky: about 1 run in 14 an arbitrary API test fails or times out at 5s (also on `2a2a62e`, cause
+  unknown). Re-run it; deploys are gated on it.
 - 🔲 Split the monolithic `server/index.js` (~3,600 lines) into modules.
 - 🔲 Audit leftovers: cache the town list and `/api/status` counts; `(block, street_name)` index for
   `/api/valuation`; JSON 404 for unknown `/api/*` paths (currently fall through to `index.html`).

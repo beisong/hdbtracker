@@ -21,6 +21,10 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
+- **Postal search is broken on the live site (found 2026-12-22)**: OneMap search now returns 401 without
+  a token. HDB postcodes are fixed locally (`resolveHdbPostalCode()` uses our own data), **not deployed**.
+  Still broken: condo/other postcodes and `fetch_bto_blocks.py`. They need a server-side OneMap login that
+  renews its token (3-day life); the `.env` `ONEMAP_TOKEN` is unused and expired.
 - **Open bugs**: map deal-score colouring groups freehold with <75y leases (`map.js`
   `getLeaseTier(... || 0)`); `api.js` defines `getSeoMetadata` twice, so `head=1` is never sent
   (harmless, larger download); unexplained identical repeated URA resale rows (same
@@ -28,7 +32,9 @@
 - **Proposed, not built**: more internal links in bot HTML (town pages → `/compare/` and `/private/`;
   BTO and compare pages link to little else); committed `scripts/private_project_coords.csv` cache if
   landed pins flicker between nights (the nightly geocoding is capped at 600s).
-- **Deferred by choice**: MRT search phase B, splitting `server/index.js` (see `progress.md`); 404s
+- **MRT station search** (`/mrt/<station>`, 2026-12-22): built and tested, **not deployed**. Deploy the API
+  before the frontend.
+- **Deferred by choice**: splitting `server/index.js` (see `progress.md`); 404s
   for unresolved deep routes; trimming BTO sitemap URLs.
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.

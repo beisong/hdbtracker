@@ -64,7 +64,7 @@ districts, private projects and BTO projects; submit dispatches to the right res
 2. `selectAc`: BTO items try `_openBtoBySlug` first; everything else → `App.search()`.
 3. `App.search()`:
    - District regex `^(?:D(?:ISTRICT)?\s*)(\d{1,2})$` → `/api/private/district-overview` (no resolve). See §8.
-   - Else `/api/resolve`: postal → OneMap → `matchRoadToTown` → `matchRoadToTownViaDB`; non-postal →
+   - Else `/api/resolve`: postal → `resolveHdbPostalCode` (own data) → else OneMap (401 without a token since late 2026) → `matchRoadToTown` → `matchRoadToTownViaDB`; non-postal →
      exact town → **exact BTO key** → word-boundary partial town → `resolved:false`.
    - `type:'bto'` → §10. Town → §2/§3. Unresolved non-postal → private project search (exact name
      else first hit) → §7. Unresolved postal with OneMap `building` → private project by building name.
@@ -194,7 +194,8 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
 1. `load(tx, resolvedData)` keeps rows with lat/lng → `render` (destroys & rebuilds the map each call).
 2. Medians computed per `flat_type|leaseTier` (buckets ≥5), per type, overall; newest sale per
    address compared via `getValueStyle` (ratio 0.70→1.00 green→blue, 1.00→1.30 blue→red, clamped).
-3. Pin: BTO amber, private purple, else red. `MrtOverlay.restoreIfNeeded` after fit.
+3. Pin: BTO amber, private purple, else red. A postal search has no separate pin when its block has sales:
+   that block's marker gets a red ring and holds both (`isSearchedBlock`). `MrtOverlay.restoreIfNeeded` after fit.
 4. `addNearbyHDB` (private/BTO flows only, ≤200, own median, not hover-highlightable);
    `addNearbyProjects` no-ops if `!this.map` — must be chained after `load()`.
 5. `MrtNearest.load()` fetches once (shared promise, resets on failure); `decoratePopup` hooks `popupopen`.
@@ -210,7 +211,24 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
   `street_name` gets "100 UNDEFINED" on the map but "100" in the table.
 - `addNearbyProjects` keys markers by project name only — generic names on different streets overwrite each other.
 - Town flow renders the map twice (HDB, then after private merge).
+- **Station search** (`/mrt/<slug>`): `App.search` ("… MRT" suffix) → `App._showMrtStation` →
+  `API.getStationOverview` → `/api/area-overview` and `/api/private/district-overview` with `lat`/`lng` only
+  (`findNearbyPrivateProjects`, `hdbRowidsForBlocks`, `AREA_RADIUS_M`). Tests: `tests/integration/mrt.test.js`.
+- MRT lines show by default on station pages only; the Show/Hide button overrides that until reload (`MrtOverlay.userChoice`).
 - MRT lines depend on hand-written `lineSegments` ranges; new stations outside a range won't connect.
+
+**Station file** (`public/data/mrt_stations.json`, hand-maintained; nothing refreshes it automatically)
+- **Positions**: midpoint of a station's exits in LTA's "LTA MRT Station Exit (GEOJSON)" on data.gov.sg
+  (dataset `d_b39d3a0871985372d7e1637193335da5`). On 2026-12-22 every station over 100m out was corrected.
+  Very new stations appear there under their code (`CC30`, `DT37 / TE31`), not their name.
+- **Openings, codes**: LTA news releases for dates; Wikipedia station pages to cross-check codes and positions.
+- **To update** (when LTA announces an opening or a code change; otherwise check about twice a year):
+  1. Add one row: `name`, `lines`, `codes` (same order as `lines`), `lat`, `lng`. An interchange is one row.
+  2. Not open yet → add `"opens":"YYYY-MM-DD"`; it appears by itself on that date.
+  3. New highest code on a line → extend `MrtOverlay.lineSegments` (`map.js`) and the line lengths in the
+     "only missing codes" test (`tests/unit/frontend.test.js`).
+  4. Run `npm test` (catches duplicate codes, gaps and line/code mismatches), then deploy the frontend.
+- **Left out on purpose**: Mount Pleasant (TE10), Marina South (TE21) and Bukit Brown (CC18) never opened; NS6 and NE2 are unused.
 
 **⚠ Unsure** — Whether 0.70/1.30 colour thresholds are calibrated (undocumented).
 
@@ -259,7 +277,7 @@ ranges, estimated remaining lease) pre-fill chips.
 - `GET /api/valuation` (`server/index.js` ~L1842–2072): `postal` or `block`+`street`; optional `price`,
   `flat_type`, `storey_range`, `area_sqm`.
 - UI: `#valuation-section`, `#val-price-input`, `#val-check-btn`, `#val-result`, chip rows
-  `#val-type-chips` / `#val-area-chips` / `#val-storey-chips`; 💰 `.val-row-btn` on HDB rows.
+  `#val-type-chips` / `#val-area-chips` / `#val-storey-chips`; `.val-row-btn` on HDB rows (desktop: the price itself; mobile: a "💰 Check a price" button).
 - SEO: canonical always `/check`; `/check/<postal>` is `noindex, follow`.
 
 **Key files & symbols**
@@ -268,7 +286,7 @@ ranges, estimated remaining lease) pre-fill chips.
   `_renderValChips`, `submitValuation` (~L1606), `renderValuationResult`, `_pushCheckUrl` (~L1685), `checkLikeThis`.
 
 **Data flow**
-1. Opened by postal search, a 💰 row button (`checkLikeThis`), or `/check/<postal>?price=` (sets
+1. Opened by postal search, an HDB row price or 💰 button (`checkLikeThis`), or `/check/<postal>?price=` (sets
    `_pendingCheckPrice`, then `search()`).
 2. No price → subject block from `hdb_block_coords` → all block HDB tx → lease now = the newest tx
    **that has lease data** (`remaining_lease_years != null`, ~L1882) minus months since it (vs

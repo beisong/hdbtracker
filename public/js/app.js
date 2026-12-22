@@ -556,6 +556,8 @@ const App = {
     // Leaving a town comparison; renderResults() re-shows "+ Compare" for HDB town results
     document.getElementById('compare-section')?.classList.add('hidden');
     document.getElementById('compare-add-select')?.classList.add('hidden');
+    // Belongs to the previous search; renderPrivateSummary() re-shows it
+    document.getElementById('private-summary-section')?.classList.add('hidden');
     // Reset the valuation card — postal searches re-populate it after facts load
     this._val = null;
     const valSec = document.getElementById('valuation-section');
@@ -905,10 +907,6 @@ const App = {
     document.getElementById('tx-filter-lease').value = '';
     document.getElementById('tx-sort').value = 'date-desc';
 
-    // Hide private summary section (HDB view)
-    const privateSummaryEl = document.getElementById('private-summary-section');
-    if (privateSummaryEl) privateSummaryEl.classList.add('hidden');
-
     // Load map — keep the promise so private markers wait for the map to exist
     const mapLoad = TransactionMap.load(this.allTransactions, this.lastResolvedData);
 
@@ -963,6 +961,7 @@ const App = {
 
     try {
       const data = await API.getDistrictSummary(districts);
+      if (this.currentTown !== town) return; // user moved on while this loaded
       if (data.found) {
         this.renderPrivateSummary(data);
       }
@@ -1169,10 +1168,6 @@ const App = {
     document.getElementById('tx-filter-lease').value = '';
     document.getElementById('tx-sort').value = 'date-desc';
 
-    // Hide private summary (already showing district data)
-    const privateSummaryEl = document.getElementById('private-summary-section');
-    if (privateSummaryEl) privateSummaryEl.classList.add('hidden');
-
     // Update URL and meta for district search
     this.updateSeoForSearch('district', data);
 
@@ -1311,7 +1306,7 @@ const App = {
     cardsContainer.innerHTML = '';
 
     if (!transactions || transactions.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-gray-500 text-sm">No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-gray-500 text-sm">No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button></td></tr>`;
       cardsContainer.innerHTML = `<div class="text-center text-gray-500 py-8 text-sm">No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button></div>`;
       return;
     }
@@ -1385,9 +1380,10 @@ const App = {
         <td class="py-2.5 pr-2 text-right text-gray-400 text-xs">${tx.storey_range || '--'}</td>
         <td class="py-2.5 pr-2 text-right text-xs">${this.sqmToSqft(tx.floor_area_sqm)} sqft</td>
         <td class="py-2.5 pr-2 text-right text-gray-400 text-xs">${leaseDisplay}</td>
-        <td class="py-2.5 pr-2 text-right font-semibold text-xs">$${this.formatNumber(tx.resale_price)}</td>
+        <td class="py-2.5 pr-2 text-right font-semibold text-xs">${(!tx.is_private && tx.block && tx.street_name)
+          ? `<button type="button" class="val-row-btn font-semibold underline decoration-dotted underline-offset-2 decoration-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors" title="Check an asking price for a flat like this" aria-label="$${this.formatNumber(tx.resale_price)} — check an asking price for a flat like this">$${this.formatNumber(tx.resale_price)}</button>`
+          : `$${this.formatNumber(tx.resale_price)}`}</td>
         <td class="py-2.5 pr-2 text-right text-gray-400 text-xs">$${this.formatNumber(this.psmToPsf(tx.price_per_sqm))}</td>
-        <td class="py-2.5 text-right">${(!tx.is_private && tx.block && tx.street_name) ? '<button class="val-row-btn px-1.5 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors whitespace-nowrap" title="Check a price like this">💰 Check</button>' : ''}</td>
       `;
       tr.querySelector('.val-row-btn')?.addEventListener('click', () => this.checkLikeThis(tx));
       tbody.appendChild(tr);
@@ -1702,6 +1698,7 @@ const App = {
     );
     const sec = document.getElementById('valuation-section');
     if (!sec.classList.contains('hidden')) {
+      document.getElementById('val-price-input').value = this.formatNumber(tx.resale_price);
       sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setTimeout(() => document.getElementById('val-price-input')?.focus({ preventScroll: true }), 400);
     } else {

@@ -264,6 +264,20 @@ describe('TransactionMap.load — no geocoding fallback', () => {
   });
 });
 
+describe('TransactionMap.isSearchedBlock', () => {
+  const at = address => ({ address });
+  it('matches only the exact searched block', () => {
+    const r = at('10 LOR 7 TOA PAYOH SINGAPORE 310010');
+    expect(TransactionMap.isSearchedBlock('10 LOR 7 TOA PAYOH', r)).toBe(true);
+    expect(TransactionMap.isSearchedBlock('10A LOR 7 TOA PAYOH', r)).toBe(false);
+    expect(TransactionMap.isSearchedBlock('1 BEDOK ST 1', at('1 BEDOK ST 11 SINGAPORE 460001'))).toBe(false);
+  });
+  it('is false for town and station searches', () => {
+    expect(TransactionMap.isSearchedBlock('10 LOR 7 TOA PAYOH', { town: 'TOA PAYOH' })).toBe(false);
+    expect(TransactionMap.isSearchedBlock('10 LOR 7 TOA PAYOH', undefined)).toBe(false);
+  });
+});
+
 describe('TransactionMap.addNearbyHDB — pre-attached coords (no geocoding)', () => {
   // Transactions carry lat/lng from the server.
   function makeTx(i) {

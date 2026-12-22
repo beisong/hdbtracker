@@ -309,6 +309,7 @@ const TransactionMap = {
     // For private projects, skip circle markers at the same location as the search pin
     const isPrivatePinned = resolvedData && resolvedData.isPrivate && resolvedData.lat && resolvedData.lng;
     let privateProjectTxs = null;
+    let searchedBlockMarker = null; // postal search: the block's own marker doubles as the search pin
     for (const [addrKey, txList] of Object.entries(addressGroups)) {
       const first = txList[0];
       // Skip if this is a private project marker at the pin location — save txs for pin popup
@@ -334,9 +335,10 @@ const TransactionMap = {
       const radius = style.radius;
       // Border: purple ring for private, white for HDB
       const isPrivate = recent.is_private;
-      const borderColor = isPrivate ? '#a855f7' : '#fff';
-      const borderWeight = isPrivate ? 4 : 1;
-      const markerRadius = isPrivate ? radius + 2 : radius;
+      const isSearched = this.isSearchedBlock(addrKey, resolvedData);
+      const borderColor = isSearched ? '#ef4444' : isPrivate ? '#a855f7' : '#fff';
+      const borderWeight = isSearched || isPrivate ? 4 : 1;
+      const markerRadius = isSearched ? 12 : isPrivate ? radius + 2 : radius;
 
       const marker = L.circleMarker([first.lat, first.lng], {
         radius: markerRadius,
@@ -369,6 +371,7 @@ const TransactionMap = {
 
       const popupContent = `
         <div style="font-family:Inter,system-ui,sans-serif; font-size:12px; line-height:1.5; min-width:180px; max-height:300px; overflow-y:auto;">
+          ${isSearched ? '<div style="font-weight:700; font-size:11px; color:#ef4444;">📍 Your Search Location</div>' : ''}
           <div style="font-weight:700; font-size:13px; margin-bottom:2px;">${addrKey}</div>
           <div style="color:var(--popup-muted); font-size:11px; margin-bottom:6px;">${txList.length} transaction${txList.length > 1 ? 's' : ''}${recent.remaining_lease_years ? ` · ${Math.round(recent.remaining_lease_years)}y lease` : ''}</div>
           ${txRows}
@@ -377,11 +380,13 @@ const TransactionMap = {
       marker.bindPopup(popupContent, { maxHeight: 300 });
       this.markers.push(marker);
       this.addressMarkers[addrKey] = { marker, originalStyle: { radius: markerRadius, fillColor: markerColor, color: borderColor, weight: borderWeight, opacity: 0.9, fillOpacity: 0.85 } };
+      if (isSearched) searchedBlockMarker = marker;
       bounds.push([first.lat, first.lng]);
     }
+    searchedBlockMarker?.bringToFront();
 
     // Add pin for search location or private project
-    if (resolvedData && resolvedData.lat && resolvedData.lng) {
+    if (!searchedBlockMarker && resolvedData && resolvedData.lat && resolvedData.lng) {
       const isPrivate = resolvedData.isPrivate;
       const isBto = resolvedData.isBto;
       const pinColor = isBto ? '#f59e0b' : isPrivate ? '#a855f7' : '#ef4444';
@@ -398,9 +403,6 @@ const TransactionMap = {
             width: 20px;
             height: 20px;
             box-shadow: 0 2px 8px ${pinShadow};
-            position: relative;
-            top: -10px;
-            left: -10px;
           "></div>`,
           iconSize: [20, 20],
           iconAnchor: [10, 10],
@@ -448,6 +450,11 @@ const TransactionMap = {
 
     // Restore MRT layer if it was visible
     MrtOverlay.restoreIfNeeded(this.map);
+  },
+
+  /** True when a "BLOCK STREET" key is the block a postal search resolved to ("BLOCK STREET SINGAPORE 123456") */
+  isSearchedBlock(addrKey, resolvedData) {
+    return !!resolvedData?.address?.toUpperCase().startsWith(`${addrKey} SINGAPORE `);
   },
 
   highlightAddress(addressKey) {

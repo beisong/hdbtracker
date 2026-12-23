@@ -40,15 +40,13 @@
 - ✅ Daily automated data refresh (GitHub Actions → build → gzip → SFTP → atomic swap → restart).
 - ✅ Light/dark theme; mobile UX (jump bar, FAB, share, card tap → map highlight).
 - ✅ In-app feedback → separate `feedback.db`; GA4 with SPA page views + custom events.
-- ✅ 450 unit + integration tests + 145 pytest tests (data scripts) + 19 smoke tests; every deploy
+- ✅ 454 unit + integration tests + 145 pytest tests (data scripts) + 19 smoke tests; every deploy
   gated on `npm test`.
 - ✅ Nightly refresh fails loudly on partial downloads and refuses to deploy a short DB.
 
 ## Outstanding
 
 ### Engineering
-- 🔲 `npm test` is flaky: about 1 run in 14 an arbitrary API test fails or times out at 5s (also on `2a2a62e`, cause
-  unknown). Re-run it; deploys are gated on it.
 - 🔲 Split the monolithic `server/index.js` (~3,600 lines) into modules.
 - 🔲 Audit leftovers: cache the town list and `/api/status` counts; `(block, street_name)` index for
   `/api/valuation`; JSON 404 for unknown `/api/*` paths (currently fall through to `index.html`).

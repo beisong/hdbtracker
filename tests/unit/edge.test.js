@@ -69,6 +69,22 @@ describe('edge 404 for unknown routes', () => {
     expect(res.status).toBe(200);
   });
 
+  it.each([
+    ['/hdb/bedok/', '/hdb/bedok'],
+    ['/check/520123/?price=500000', '/check/520123?price=500000'],
+    ['/bto//', '/bto'],
+  ])('301-redirects %s to the address without the slash, for people and crawlers', async (from, to) => {
+    for (const ua of ['Mozilla/5.0', GOOGLEBOT]) {
+      const res = await onRequest(makeContext(from, ua));
+      expect(res.status).toBe(301);
+      expect(res.headers.get('location')).toBe(`https://worthit.canlah.app${to}`);
+    }
+  });
+
+  it('still answers 404, not a redirect, for an unknown path ending in a slash', async () => {
+    expect((await onRequest(makeContext('/foo/bar/'))).status).toBe(404);
+  });
+
   it('301-redirects a renamed provisional BTO slug, keeping the query string', async () => {
     const res = await onRequest(makeContext('/bto/bedok-bayshore-ii/?utm_source=x', GOOGLEBOT));
     expect(res.status).toBe(301);

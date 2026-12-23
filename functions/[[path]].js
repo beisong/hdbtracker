@@ -364,6 +364,11 @@ ${data.urls.map(u => `  <url>
     });
   }
 
+  // /hdb/bedok/ → /hdb/bedok: neither the metadata API nor the SPA router knows the slash form
+  if (routePath !== url.pathname) {
+    return Response.redirect(`${url.origin}${routePath}${url.search}`, 301);
+  }
+
   // For bots: inject SEO metadata
   if (isBot(userAgent)) {
     const route = url.pathname === '/' ? '/' : url.pathname;

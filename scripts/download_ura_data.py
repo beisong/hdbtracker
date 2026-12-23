@@ -276,9 +276,22 @@ def save_project_coords(conn, all_projects):
     return count
 
 
+def drop_repeats(sales):
+    """
+    URA lists some landed streets' sales 2-3 times over, once per property type sold there. Keep one copy,
+    but only when the whole list repeats in the same order: identical condo sales are real separate units.
+    """
+    for copies in range(len({s.get('propertyType') for s in sales}), 1, -1):
+        size, extra = divmod(len(sales), copies)
+        if not extra and sales == sales[:size] * copies:
+            return sales[:size]
+    return sales
+
+
 def insert_transactions(conn, all_projects, batch_num):
     """Parse URA projects and insert into transactions table."""
     count = 0
+    repeats = 0
     batch = []
     batch_size = 2000
 
@@ -289,7 +302,9 @@ def insert_transactions(conn, all_projects, batch_num):
         x = project_data.get('x', '')
         y = project_data.get('y', '')
 
-        transactions = project_data.get('transaction', [])
+        listed = project_data.get('transaction', [])
+        transactions = drop_repeats(listed)
+        repeats += len(listed) - len(transactions)
 
         for tx in transactions:
             month = parse_contract_date(tx.get('contractDate', ''))
@@ -372,7 +387,7 @@ def insert_transactions(conn, all_projects, batch_num):
         ''', batch)
         count += len(batch)
 
-    print(f"     ✅ Batch {batch_num}: Inserted {count:,} transactions           ")
+    print(f"     ✅ Batch {batch_num}: Inserted {count:,} transactions ({repeats:,} repeats dropped)")
     return count
 
 

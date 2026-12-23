@@ -245,3 +245,34 @@ class TestSavedCoords:
         conn.commit(); conn.close()
         du.save_coords_file(str(db), str(path))
         assert path.read_text().splitlines()[1:] == ['GONE,Y ROAD,1.3,103.8', '"NEW, LTD",Z ROAD,1.31,103.9']
+
+
+class TestDropRepeats:
+    """URA lists some landed streets' sales once per property type; condo sales can be truly identical."""
+
+    A = {'propertyType': 'Terrace', 'price': '3100000', 'area': '226.1', 'contractDate': '0926'}
+    B = {'propertyType': 'Semi-detached', 'price': '3200000', 'area': '236.3', 'contractDate': '1225'}
+    C = {'propertyType': 'Detached', 'price': '9000000', 'area': '769.1', 'contractDate': '0122'}
+
+    def test_whole_list_repeated_is_kept_once(self):
+        assert du.drop_repeats([self.A, self.B] * 2) == [self.A, self.B]
+        assert du.drop_repeats([self.A, self.B, self.C] * 3) == [self.A, self.B, self.C]
+
+    def test_genuinely_identical_sales_are_kept(self):
+        for sales in (
+            [self.A, self.A],                          # one property type: two units sold alike
+            [self.A, self.A, self.B, self.B],          # pairs, not a repeated list
+            [self.A, self.B, self.A, self.B, self.C],  # only part of the list repeats
+            [self.A], [],
+        ):
+            assert du.drop_repeats(sales) == sales
+
+    def test_insert_stores_one_copy(self):
+        import sqlite3
+        conn = sqlite3.connect(':memory:')
+        conn.execute('''CREATE TABLE transactions (month, town, flat_type, block, street_name, storey_range, floor_area_sqm,
+            flat_model, lease_commence_date, remaining_lease_years, resale_price, price_per_sqm, storey_midpoint,
+            dataset_source, district, market_segment, type_of_sale, project, type_of_area)''')
+        street = {'project': 'LANDED HOUSING DEVELOPMENT', 'street': 'KEW DRIVE', 'transaction': [self.A, self.B] * 2}
+        assert du.insert_transactions(conn, [street], 1) == 2
+        assert conn.execute('SELECT COUNT(*) FROM transactions').fetchone()[0] == 2

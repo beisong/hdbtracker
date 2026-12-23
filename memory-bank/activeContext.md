@@ -40,8 +40,11 @@
 
 ## Recent Changes (all deployed; live frontend `v=40`)
 
-- **2026-12-24 (built, not committed or deployed)**: street search (`/street/<name>`, 300m from the street's line). Deploy
-  the API before the frontend. Overpass lines: re-run `node scripts/fetch-streets.js` every few months.
+- **2026-12-24 (v=42)**: street search (`/street/<name>`, 300m from the street's line). Re-run
+  `node scripts/fetch-streets.js` every few months.
+- **Deploy trap (seen 2026-12-24)**: a request during the Pages rollout can cache an old JS file under the new `?v=N` for
+  a year (v=41 served the old `api.js`). After a frontend deploy, wait ~1 min, then compare the live `/js/*.js?v=N`
+  with `public/js/`; if one differs, run `npm run deploy:frontend` again.
 - **2026-12-22 (v=40)**: MRT station search (`/mrt/<station>`, 800m); MRT station data corrected from LTA;
   HDB postal codes from our own data; click an HDB price to check it; one map marker per searched block.
 - **2026-12-22 (docs only)**: prompt audit fixes to `CLAUDE.md` and the `seed-bto-launch` skill;

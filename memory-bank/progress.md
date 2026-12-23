@@ -3,7 +3,7 @@
 > What works, what is outstanding, and why. Change history is in git; recent changes are in
 > `activeContext.md`.
 
-## What Works (all deployed — frontend `v=40`)
+## What Works (all deployed — frontend `v=42`)
 
 **Search & analysis**
 - ✅ Search by town, postal code (500m true-radius via `hdb_block_coords`), district (D01–D28),
@@ -13,7 +13,7 @@
 - ✅ Dual-line $/sqft trend chart (HDB + private) with 6m/1y/3y/5y trend % (3-month rolling avg).
 - ✅ Price distribution histogram; filterable/sortable transactions (table on desktop, cards on mobile).
 - ✅ Map: deal-score coloured markers (HDB + private), MRT overlay, lease in popups, every block in
-  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time; MRT station search (800m)
+  the radius gets a marker, nearby private projects within 800m, nearest-MRT distance + walk time; MRT station search (800m), street search (300m)
   in every popup and mobile card.
 - ✅ Town comparison: `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]` — 2–3 towns side by side
   (median, $psf, 1y change, volume, most popular type) with one trend line per town.

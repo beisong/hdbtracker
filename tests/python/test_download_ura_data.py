@@ -200,3 +200,48 @@ class TestGeocodeMissingProjects:
         conn.execute("UPDATE transactions SET month = CASE street_name WHEN 'NEW ROAD' THEN '2026-09' ELSE '2022-01' END")
         du.geocode_missing_projects(conn)
         assert [c.kwargs['params']['searchVal'] for c in get.call_args_list] == ['NEW ROAD', 'OLD ROAD']
+
+    def test_refused_login_stops_at_once_with_a_warning(self, monkeypatch, capsys):
+        from unittest import mock
+        monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+        monkeypatch.setattr(du.time, 'sleep', lambda s: None)
+        get = mock.Mock(return_value=self._resp(401))
+        monkeypatch.setattr(du.requests, 'get', get)
+        conn = self._db([('LANDED HOUSING DEVELOPMENT', 'A ROAD'), ('LANDED HOUSING DEVELOPMENT', 'B ROAD')])
+        assert du.geocode_missing_projects(conn) == 0
+        assert get.call_count == 1  # it used to retry for 10 minutes every night
+        assert '::warning::2 private projects have no position' in capsys.readouterr().out
+
+    def test_sends_the_login_token(self, monkeypatch):
+        from unittest import mock
+        monkeypatch.setattr(du.time, 'sleep', lambda s: None)
+        get = mock.Mock(return_value=self._resp())
+        monkeypatch.setattr(du.requests, 'get', get)
+        du.onemap_search('X')
+        assert get.call_args.kwargs['headers']['Authorization'] == 'test-token'
+
+
+class TestSavedCoords:
+    """project_coords.csv fills positions URA doesn't give, and never replaces URA's own."""
+
+    _db = TestGeocodeMissingProjects._db
+
+    def test_fills_only_missing_pairs(self, tmp_path):
+        path = tmp_path / 'coords.csv'
+        path.write_text('project,street_name,lat,lng\nGRAND DUNMAN,DUNMAN ROAD,1.3077,103.89\nHAS URA,X ROAD,1.0,103.0\nGONE,Y ROAD,1.3,103.8\n')
+        conn = self._db([('GRAND DUNMAN', 'DUNMAN ROAD'), ('HAS URA', 'X ROAD'), ('BRAND NEW', 'Z ROAD')])
+        conn.execute("INSERT INTO project_coords (project, street_name, latitude, longitude) VALUES ('HAS URA', 'X ROAD', 1.35, 103.8)")
+        assert du.fill_saved_coords(conn, str(path)) == 1
+        assert dict(conn.execute('SELECT project, latitude FROM project_coords')) == {'GRAND DUNMAN': 1.3077, 'HAS URA': 1.35}
+        assert [r[0] for r in du.missing_projects(conn)] == ['BRAND NEW']
+
+    def test_saving_keeps_entries_the_database_lost(self, tmp_path):
+        import sqlite3
+        db, path = tmp_path / 'x.db', tmp_path / 'coords.csv'
+        path.write_text('project,street_name,lat,lng\nGONE,Y ROAD,1.3,103.8\n')
+        conn = sqlite3.connect(db)
+        conn.execute('CREATE TABLE project_coords (project TEXT, street_name TEXT, latitude REAL, longitude REAL)')
+        conn.execute("INSERT INTO project_coords VALUES ('NEW, LTD', 'Z ROAD', 1.31, 103.9)")
+        conn.commit(); conn.close()
+        du.save_coords_file(str(db), str(path))
+        assert path.read_text().splitlines()[1:] == ['GONE,Y ROAD,1.3,103.8', '"NEW, LTD",Z ROAD,1.31,103.9']

@@ -50,8 +50,8 @@ districts, private projects and BTO projects; submit dispatches to the right res
 - `public/js/app.js`: `App.search` (~L687), autocomplete `onAcInput` / `fetchAcResults` / `renderAc` /
   `onAcKeydown` / `selectAc` / `hideAc` (~L2399–2518), `_openBtoBySlug`, `_showPrivateProject`, `_showBtoProject`.
 - `public/js/api.js`: `API.resolve`, `API.searchPrivateProjects`, `API.searchBtoProjects`.
-- `server/index.js`: `resolvePostalCode` (~L399, OneMap, 5s timeout), `matchRoadToTown` (~L422, town
-  name in road, then `roadPrefixMap`), `matchRoadToTownViaDB` (~L509), `findDbStreets` (~L768),
+- `server/postal.js`: `lookupPostal` (OneMap login + search, saved list). `server/index.js`:
+  `resolveHdbPostalCode`, `projectAtAddress`, `findDbStreets` (~L768),
   `compressStreetName` (~L749), `expandStreetName` / `streetAbbrevs` (~L1142).
 
 **Data flow**
@@ -64,10 +64,10 @@ districts, private projects and BTO projects; submit dispatches to the right res
 2. `selectAc`: BTO items try `_openBtoBySlug` first; everything else → `App.search()`.
 3. `App.search()`:
    - District regex `^(?:D(?:ISTRICT)?\s*)(\d{1,2})$` → `/api/private/district-overview` (no resolve). See §8.
-   - Else `/api/resolve`: postal → `resolveHdbPostalCode` (own data) → else OneMap (401 without a token since late 2026) → `matchRoadToTown` → `matchRoadToTownViaDB`; non-postal →
+   - Else `/api/resolve`: postal → `resolveHdbPostalCode` (own data) → else `lookupPostal` → `type:'address'` (→ `_showAddress`: condo page or 800m around it); non-postal →
      exact town → **exact BTO key** → word-boundary partial town → `resolved:false`.
    - `type:'bto'` → §10. Town → §2/§3. Unresolved non-postal → private project search (exact name
-     else first hit) → §7. Unresolved postal with OneMap `building` → private project by building name.
+     else first hit) → §7.
 4. `findDbStreets` (4-step cascade: raw → compressed → expanded → keyword) is **not** in resolve; it
    runs inside `/api/area-overview` only when lat/lng are missing (§3).
 
@@ -76,14 +76,6 @@ districts, private projects and BTO projects; submit dispatches to the right res
   when picked from autocomplete (autocomplete routes it through `search()`).
 - BTO resolve is exact-key only so "SEMBAWANG" isn't swallowed by "SEMBAWANG PORTICO".
 - Partial town match returns `matches[0]` of an unordered `SELECT DISTINCT` — SQLite row order decides ties.
-- `roadPrefixMap` is order-sensitive heuristics (LORONG→GEYLANG, CHANGI→TAMPINES, THOMSON→BISHAN…).
-
-**⚠ Suspected bug (verified in code)**
-- `matchRoadToTownViaDB` (~L530–545) queries `SELECT DISTINCT town FROM transactions` with **no**
-  `dataset_source` filter. Private rows have `town = 'D<nn>'`, so a postal road whose keyword first
-  hits a private street resolves to a private "town" like `D15`. Frequency in real data unknown.
-  `matchRoadToTown` (~L425) is also unfiltered, but only matches if a road name literally contains
-  "D15" etc. — practically never.
 
 ---
 
@@ -849,7 +841,6 @@ All items below were checked against the code on 2026-12-18 (code read only — 
 **Bugs / behaviour worth fixing**
 - Trailing-slash bot URLs get homepage metadata + `noindex`, cached 24h at the edge (§14) — riskiest SEO item.
 - `public/js/api.js` defines `getSeoMetadata` twice — `head=1` is never sent (§14).
-- `matchRoadToTownViaDB` doesn't exclude URA rows — a postal can resolve to `D<nn>` (§1).
 - Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).
 - `nearby_projects` map markers include generic project names (§3, §7).
 - Private project coords looked up by project only, ignoring `street_name` (§7).
@@ -875,4 +866,3 @@ All items below were checked against the code on 2026-12-18 (code read only — 
 
 **Checked and not a bug**
 - No-DB metadata is **not** cached: the DB guard returns a 503 without `title`, which the edge refuses to cache (§14).
-- `matchRoadToTown` lacks a URA filter too, but only matches roads literally containing "D<nn>" — practically never (§1).

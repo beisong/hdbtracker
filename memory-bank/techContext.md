@@ -69,7 +69,7 @@ Python dependencies: `pip install -r requirements.txt` (venv managed by `scripts
 ### Environment Variables (.env)
 - `PORT` — Server port (default: 3000)
 - `DB_PATH` — SQLite database path (default: `server/db/resale.db`)
-- `ONEMAP_TOKEN` — OneMap API bearer token
+- `ONEMAP_EMAIL`, `ONEMAP_EMAIL_PASSWORD` — OneMap login (also Fly + GitHub secrets); the code gets its own 3-day tokens. `ONEMAP_TOKEN` is unused
 - `URA_API_ACCESS_KEY` — URA API access key
 - `CLOUDFLARE_API_TOKEN` — Wrangler auth token for frontend deploys (avoids `wrangler login` expiry; works cross-platform via `scripts/deploy-frontend.js`)
 

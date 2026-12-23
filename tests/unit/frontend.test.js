@@ -1117,3 +1117,41 @@ describe('Condo / Apartment label', () => {
     }
   });
 });
+
+// ─── Postal codes that aren't HDB blocks ──────────────────────────────────
+describe('address search', () => {
+  const place = { resolved: false, type: 'address', input: '018956', address: '10 Bayfront Avenue', building: 'Sands Expo', project: null, lat: 1.28, lng: 103.86 };
+  const run = async (resolved, found = true) => {
+    const out = {};
+    const saved = { app: Object.fromEntries(['_renderArea', '_showPrivateProject', 'showAlert', 'lastResolvedData', 'currentPostalCode'].map(k => [k, App[k]])), api: { ...ctx.API }, get: ctx.document.getElementById };
+    ctx.document.getElementById = () => ({ value: '018956', classList: { add() {}, remove() {} } });
+    Object.assign(ctx.API, {
+      resolve: async () => resolved,
+      getStationOverview: async (lat, lng) => { out.at = [lat, lng]; return { hdb: {}, priv: {} }; },
+      getPrivateProjectOverview: async name => ({ found, name }),
+    });
+    App._renderArea = () => { out.area = App._searchedArea(); out.postal = App.currentPostalCode; };
+    App._showPrivateProject = (d, suffix) => { out.project = d.name + suffix; };
+    App.showAlert = m => { out.alert = m; };
+    try { await App.search(); } finally {
+      Object.assign(App, saved.app); Object.assign(ctx.API, saved.api); ctx.document.getElementById = saved.get;
+    }
+    return out;
+  };
+
+  it('shows sales within 800m of the building, at /postal/<code>', async () => {
+    const out = await run(place);
+    expect(out.at).toEqual([1.28, 103.86]);
+    expect(out.area).toMatchObject({ type: 'postal', postal: '018956', projectName: 'Sands Expo (10 Bayfront Avenue)' });
+    expect(out.postal).toBe('018956');
+  });
+
+  it("opens the condo's own page, or nearby sales when it has none", async () => {
+    expect((await run({ ...place, project: 'SKY HABITAT' })).project).toBe('SKY HABITAT (10 Bayfront Avenue, S018956)');
+    expect((await run({ ...place, project: 'SKY HABITAT' }, false)).at).toEqual([1.28, 103.86]);
+  });
+
+  it('passes on why a code could not be opened', async () => {
+    expect((await run({ resolved: false, unavailable: true, message: 'temporarily unavailable' })).alert).toBe('temporarily unavailable');
+  });
+});

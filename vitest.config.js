@@ -14,6 +14,9 @@ export default defineConfig({
       DB_PATH: FIXTURE_DB_PATH,
       FEEDBACK_DB_PATH: FEEDBACK_TEST_DB_PATH,
       STREETS_PATH: fileURLToPath(new URL('./tests/fixtures/streets.json', import.meta.url)),
+      POSTCODES_PATH: fileURLToPath(new URL('./tests/fixtures/postcodes.json', import.meta.url)),
+      ONEMAP_EMAIL: '', // keeps .env's real login out of tests
+      ONEMAP_EMAIL_PASSWORD: '',
       BTO_BLOCKS_PATH: fileURLToPath(new URL('./tests/fixtures/bto_project_blocks.json', import.meta.url)),
     },
     pool: 'forks',

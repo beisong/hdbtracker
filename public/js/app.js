@@ -359,6 +359,8 @@ const App = {
       path = `/bto/${slug}`;
     } else if (type === 'mrt' && data?.name) {
       path = `/mrt/${this._slugify(data.name)}`;
+    } else if (type === 'postal' && data?.postal) {
+      path = `/postal/${data.postal}`;
     } else if (type === 'street' && data?.slug) {
       path = `/street/${data.slug}`;
     } else if (type === 'bto-index') {
@@ -437,7 +439,7 @@ const App = {
         this._updateFlatTypeUI();
         // Re-filter only the results on screen (not a hidden page left over from before a compare / BTO index view)
         const resultsShown = !document.getElementById('results-section')?.classList.contains('hidden');
-        if (this.currentTown || (resultsShown && this.lastResolvedData?.isMrt)) this.search();
+        if (this.currentTown || (resultsShown && (this.lastResolvedData?.isMrt || this.lastResolvedData?.isAddress))) this.search();
         else if (resultsShown && this.lastResolvedData?.isStreet) this.search({ street: this.lastResolvedData.slug });
         else if (!resultsShown) return;
         else if (this.lastResolvedData?.isBto && this._btoData) {
@@ -809,6 +811,9 @@ const App = {
         this.track('search_failed', { query: input, failure_reason: 'bto_overview_missing' });
         this.showAlert('Could not load this BTO project.');
         return;
+      } else if (resolved.type === 'address') {
+        await this._showAddress(resolved);
+        return;
       } else if (resolved.resolved) {
         // Successfully matched as HDB town — show HDB results
       } else if (!isPostalCode) {
@@ -834,18 +839,7 @@ const App = {
         this.showAlert(resolved.message || 'Could not find a matching location.');
         return;
       } else {
-        // Postal code didn't resolve as HDB — try private project from building name
-        if (resolved.building) {
-          const buildingResults = await API.searchPrivateProjects(resolved.building, 3);
-          if (buildingResults.projects && buildingResults.projects.length > 0) {
-            const data = await API.getPrivateProjectOverview(buildingResults.projects[0].project);
-            if (data.found) {
-              this._showPrivateProject(data, ` (${resolved.address})`, resolved.lat, resolved.lng);
-              return;
-            }
-          }
-        }
-        this.track('search_failed', { query: input, failure_reason: 'postal_no_match' });
+        this.track('search_failed', { query: input, failure_reason: resolved.unavailable ? 'postal_lookup_down' : 'postal_no_match' });
         this.showAlert(resolved.message || 'Could not find a matching location.');
         return;
       }
@@ -895,6 +889,29 @@ const App = {
     this._renderArea(hdb, priv);
   },
 
+  /** A postal code that isn't an HDB block: the condo's own page, else sales within 800m of the building */
+  async _showAddress({ input, address, building, project, lat, lng }) {
+    this._pendingCheckPrice = null; // the price check is for HDB flats only
+    if (project) {
+      const data = await API.getPrivateProjectOverview(project);
+      if (data.found) {
+        this._showPrivateProject(data, ` (${address}, S${input})`, lat, lng);
+        return;
+      }
+    }
+    const { hdb, priv } = await API.getStationOverview(lat, lng, this._getFlatTypeParam());
+    this.currentTown = null;
+    this.currentStreet = null;
+    this.currentPostalCode = input;
+    this.pinnedBlock = null;
+    const name = building || address;
+    this.lastResolvedData = {
+      lat, lng, town: null, isAddress: true, name, postal: input,
+      projectName: building ? `${building} (${address})` : address,
+    };
+    this._renderArea(hdb, priv);
+  },
+
   /** Sales within 300m of a street's whole line. False when there is no such street. */
   async _showStreet(street) {
     const overview = await API.getStreetOverview(street, this._getFlatTypeParam());
@@ -934,10 +951,11 @@ const App = {
     else this._mergePrivateSales(priv); // street with only older private sales: list them, no 12-month panel
   },
 
-  /** What an MRT or street page is centred on; null for every other search */
+  /** What an MRT, street or address page is centred on; null for every other search */
   _searchedArea() {
     const r = this.lastResolvedData;
     if (r?.isMrt) return { ...r, type: 'mrt', badge: 'MRT', within: 'Within 800m (straight line)' };
+    if (r?.isAddress) return { ...r, type: 'postal', badge: `S${r.postal}`, within: 'Within 800m (straight line)' };
     if (r?.isStreet) return { ...r, type: 'street', badge: 'Street', within: 'Within 300m of the street (straight line)' };
     return null;
   },

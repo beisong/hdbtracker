@@ -30,7 +30,7 @@
   - Other: `POST /api/feedback`, `/api/seo/metadata`, `/api/seo/sitemap`
 - **Key helpers**: `median()`, `percentile()`, `monthsAgoStr()`, `haversineM()`,
   `findNearbyHdbBlocks()`, `findDbStreets()`, `compressStreetName()` / `expandStreetName()`,
-  `matchRoadToTown()` (town in road name → `roadPrefixMap` → LIKE on street names),
+  `lookupPostal()` (`server/postal.js`),
   `computeStoreyFactor()`, `dealScore()`, `launchStatus()`, `btoProjectResale()`, `trendPct()`,
   `fmtPrice()` / `fmtPsf()`, `slugToProject()` (fuzzy) vs `slugToBtoProject()` (exact).
   Test-only exports under `_test`.
@@ -49,7 +49,7 @@
   `_headers`, `robots.txt`, IndexNow key file.
 
 ## Request Paths
-1. **Postal search**: `/api/resolve` (OneMap) → `/api/area-overview?lat=&lng=` → charts + map + table
+1. **Postal search**: `/api/resolve` (own HDB data, then OneMap, then saved list) → `/api/area-overview?lat=&lng=` → charts + map + table
    → `/api/nearby-hdb` (after map load) → valuation card (`/api/valuation`).
 2. **Town / town × flat type**: `/api/resolve` → `/api/area-overview?town=&flat_type=`.
 3. **Private project / district**: `/api/private/projects` → `/api/private/project-overview` or

@@ -21,18 +21,12 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Open bugs**:
-  - **Next to fix: condo and other non-HDB postal codes say "Postal code not found".** OneMap search
-    returns 401 without a token (since late 2026). Needs a OneMap account login stored on the server (Fly
-    secrets) that renews its 3-day token; the `.env` `ONEMAP_TOKEN` is unused and expired.
-    `fetch_bto_blocks.py` has the same problem. HDB codes are fine (`resolveHdbPostalCode()`, own data).
-  - Others: map deal-score colouring groups freehold with <75y leases (`map.js`
+- **Open bugs**: map deal-score colouring groups freehold with <75y leases (`map.js`
   `getLeaseTier(... || 0)`); `api.js` defines `getSeoMetadata` twice, so `head=1` is never sent
   (harmless, larger download); unexplained identical repeated URA resale rows (same
   street/month/area/price).
 - **Proposed, not built**: more internal links in bot HTML (town pages → `/compare/` and `/private/`;
-  BTO and compare pages link to little else); committed `scripts/private_project_coords.csv` cache if
-  landed pins flicker between nights (the nightly geocoding is capped at 600s).
+  BTO and compare pages link to little else).
 - **Deferred by choice**: splitting `server/index.js` (see `progress.md`); 404s
   for unresolved deep routes; trimming BTO sitemap URLs.
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
@@ -40,6 +34,9 @@
 
 ## Recent Changes (all deployed; live frontend `v=40`)
 
+- **2026-12-24 (v=44)**: every postal code works (`server/postal.js`); private project
+  positions saved in `scripts/project_coords.csv`, because OneMap started refusing lookups ~24 Nov and the live site lost
+  573 of them.
 - **2026-12-24 (v=43)**: Condominium + Apartment shown as one "Condo / Apartment" type;
   district cards split new sales from resales.
 - **2026-12-24 (v=42)**: street search (`/street/<name>`, 300m from the street's line). Re-run

@@ -66,12 +66,6 @@ describe('GET /api/resolve', () => {
       global.fetch = realFetch;
     }
   });
-
-  it.skip('6-digit postal code calls OneMap (external API — skip in CI)', async () => {
-    // Would call https://www.onemap.gov.sg — skipped to avoid external dependency
-    const res = await request.get('/api/resolve?q=560001');
-    expect(res.status).toBe(200);
-  });
 });
 
 describe('GET /api/resolve — BTO', () => {

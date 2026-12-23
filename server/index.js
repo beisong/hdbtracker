@@ -4,6 +4,7 @@ const express = require('express');
 const path = require('path');
 const Database = require('better-sqlite3');
 const { streetKey, streetSlug, distanceToLines, samplePoints } = require('./streets');
+const { lookupPostal, Unavailable } = require('./postal');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -445,160 +446,17 @@ function nearestHdbTown(lat, lng) {
   return null;
 }
 
-// OneMap SG postal code → road name + lat/lng lookup
-async function resolvePostalCode(postalCode) {
-  try {
-    const url = `https://www.onemap.gov.sg/api/common/elastic/search?searchVal=${postalCode}&returnGeom=Y&getAddrDetails=Y&pageNum=1`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    const data = await resp.json();
-    if (data.results && data.results.length > 0) {
-      const r = data.results[0];
-      return {
-        address: r.ADDRESS,
-        road: r.ROAD_NAME,
-        building: r.BUILDING,
-        lat: parseFloat(r.LATITUDE) || null,
-        lng: parseFloat(r.LONGITUDE) || null,
-      };
-    }
-    return null;
-  } catch (err) {
-    console.error('OneMap API error:', err.message);
-    return null;
+/**
+ * The private project a postal code belongs to, from the building names at that address. The project must
+ * also be within 1km of it, so an unrelated building that happens to share a condo's name isn't matched.
+ */
+function projectAtAddress({ buildings, lat, lng }) {
+  for (const name of buildings) {
+    const project = privateSlugMap().get(townToSlug(name));
+    if (!project) continue;
+    const spots = db.prepare('SELECT latitude, longitude FROM project_coords WHERE project = ? AND latitude IS NOT NULL').all(project);
+    if (!spots.length || spots.some(p => haversineM(lat, lng, p.latitude, p.longitude) <= 1000)) return project;
   }
-}
-
-// Road name → HDB town matching
-function matchRoadToTown(roadName) {
-  if (!roadName) return null;
-  const road = roadName.toUpperCase();
-  const towns = db.prepare('SELECT DISTINCT town FROM transactions').all().map(r => r.town);
-
-  // Try to find a town name in the road name
-  for (const town of towns) {
-    if (road.includes(town)) return town;
-  }
-
-  // Common road prefix → town mappings
-  const roadPrefixMap = {
-    'ANG MO KIO': 'ANG MO KIO',
-    'BEDOK': 'BEDOK',
-    'BIJOU': 'BEDOK',
-    'BISHAN': 'BISHAN',
-    'BRADDELL': 'TOA PAYOH',
-    'BUKIT BATOK': 'BUKIT BATOK',
-    'BUKIT MERAH': 'BUKIT MERAH',
-    'BUKIT PANJANG': 'BUKIT PANJANG',
-    'BUKIT TIMAH': 'BUKIT TIMAH',
-    'CENTRAL': 'CENTRAL AREA',
-    'CLEMENTI': 'CLEMENTI',
-    'CHOA CHU KANG': 'CHOA CHU KANG',
-    'GEYLANG': 'GEYLANG',
-    'HOUGANG': 'HOUGANG',
-    'JURONG EAST': 'JURONG EAST',
-    'JURONG WEST': 'JURONG WEST',
-    'KALLANG': 'KALLANG/WHAMPOA',
-    'LIM CHU KANG': 'CHOA CHU KANG',
-    'MARINE PARADE': 'MARINE PARADE',
-    'MARSILING': 'WOODLANDS',
-    'PASIR RIS': 'PASIR RIS',
-    'PUNGGOL': 'PUNGGOL',
-    'QUEENSTOWN': 'QUEENSTOWN',
-    'SEMBAWANG': 'SEMBAWANG',
-    'SENGKANG': 'SENGKANG',
-    'SERANGOON': 'SERANGOON',
-    'TAMPINES': 'TAMPINES',
-    'SIMEI': 'TAMPINES',
-    'TENGAH': 'JURONG WEST',
-    'TOA PAYOH': 'TOA PAYOH',
-    'WOODLANDS': 'WOODLANDS',
-    'YISHUN': 'YISHUN',
-    'PASIR PANJANG': 'QUEENSTOWN',
-    'ALEXANDRA': 'QUEENSTOWN',
-    'MEI LING': 'QUEENSTOWN',
-    'MEI CHIN': 'QUEENSTOWN',
-    'COMMONWEALTH': 'QUEENSTOWN',
-    'HOLLAND': 'BUKIT TIMAH',
-    'TANJONG': 'CENTRAL AREA',
-    'SHENTON': 'CENTRAL AREA',
-    'ROBINSON': 'CENTRAL AREA',
-    'CECIL': 'CENTRAL AREA',
-    'OUTRAM': 'CENTRAL AREA',
-    'TELOK BLANGAH': 'BUKIT MERAH',
-    'TIONG BAHRU': 'BUKIT MERAH',
-    'JOO CHIAT': 'MARINE PARADE',
-    'KATONG': 'MARINE PARADE',
-    'CHANGI': 'TAMPINES',
-    'LOYANG': 'PASIR RIS',
-    'UPPER SERANGOON': 'SERANGOON',
-    'UPPER THOMSON': 'BISHAN',
-    'THOMSON': 'BISHAN',
-    'LORONG': 'GEYLANG',
-    'BUANGKOK': 'HOUGANG',
-    'DEFU': 'HOUGANG',
-    'RIVER VALLEY': 'CENTRAL AREA',
-    'ORCHARD': 'CENTRAL AREA',
-    'BENCOOLEN': 'CENTRAL AREA',
-    'BEACH': 'KALLANG/WHAMPOA',
-    'NICHOLL': 'KALLANG/WHAMPOA',
-    'BALESTIER': 'KALLANG/WHAMPOA',
-    'MOULMEIN': 'KALLANG/WHAMPOA',
-  };
-
-  for (const [prefix, town] of Object.entries(roadPrefixMap)) {
-    if (road.startsWith(prefix) || road.includes(prefix)) {
-      if (towns.includes(town)) return town;
-    }
-  }
-
-  return null;
-}
-
-// Fallback: match road name to town via database street names
-// Handles abbreviation mismatches (e.g. "JALAN TENAGA" vs DB's "JLN TENAGA")
-function matchRoadToTownViaDB(roadName) {
-  if (!roadName) return null;
-  const road = roadName.toUpperCase();
-
-  // Common Singapore road type words to strip — keep only the meaningful part
-  const stopWords = [
-    'JALAN', 'LORONG', 'STREET', 'ROAD', 'AVENUE', 'DRIVE', 'CRESCENT',
-    'COURT', 'PLACE', 'TERRACE', 'BUKIT', 'UPPER', 'LOWER', 'CENTRAL',
-    'PARK', 'SQUARE', 'GARDENS', 'HEIGHTS', 'CLOSE', 'WALK', 'LINK',
-    'RISE', 'VIEW', 'WAY', 'LANE', 'LOOP', 'NORTH', 'SOUTH', 'EAST', 'WEST',
-  ];
-
-  // Split road name into words, remove stop words and common connectors
-  const words = road.split(/\s+/).filter(w =>
-    w.length > 1 &&
-    !stopWords.includes(w) &&
-    !['THE', 'OF', 'AND', 'BLK', 'BLOCK'].includes(w)
-  );
-
-  if (words.length === 0) return null;
-
-  // Try each meaningful word as a LIKE query against street_name
-  for (const word of words) {
-    if (word.length < 3) continue; // Skip very short words
-    const result = db.prepare(`
-      SELECT DISTINCT town FROM transactions
-      WHERE UPPER(street_name) LIKE ?
-      LIMIT 1
-    `).get(`%${word}%`);
-    if (result) return result.town;
-  }
-
-  // Try pairs of words for better accuracy
-  for (let i = 0; i < words.length - 1; i++) {
-    const pair = `${words[i]}%${words[i + 1]}`;
-    const result = db.prepare(`
-      SELECT DISTINCT town FROM transactions
-      WHERE UPPER(street_name) LIKE ?
-      LIMIT 1
-    `).get(`%${pair}%`);
-    if (result) return result.town;
-  }
-
   return null;
 }
 
@@ -734,24 +592,20 @@ app.get('/api/resolve', async (req, res) => {
       const hdb = resolveHdbPostalCode(input);
       if (hdb) return res.json({ resolved: true, input, ...hdb });
 
-      // Not an HDB block we know (condo, landed, shop…) → OneMap API
-      const result = await resolvePostalCode(input);
-      if (!result) {
-        return res.json({ resolved: false, input, message: 'Postal code not found' });
+      // Any other building (condo, landed, mall, office…): shown as a point, not as an HDB town
+      let found;
+      try {
+        found = await lookupPostal(input);
+      } catch (err) {
+        if (!(err instanceof Unavailable)) throw err;
+        return res.json({ resolved: false, input, unavailable: true, message: 'Address lookup is temporarily unavailable. Please try again in a few minutes.' });
       }
-
-      let town = matchRoadToTown(result.road);
-      if (!town) town = matchRoadToTownViaDB(result.road);
-      console.log(`[resolve] postal=${input} road="${result.road}" town=${town || 'NOT FOUND'}`);
+      if (!found) return res.json({ resolved: false, input, message: `${input} is not a Singapore postal code we can find.` });
+      const { address, building, lat, lng } = found;
+      // resolved:false with a message is for pages loaded before 'address' existed: they'd open it as a town
       return res.json({
-        resolved: !!town,
-        input,
-        town: town || null,
-        address: result.address,
-        road: result.road,
-        building: result.building,
-        lat: result.lat,
-        lng: result.lng,
+        resolved: false, message: 'Please refresh the page to open this address.',
+        type: 'address', input, address, building, project: projectAtAddress(found), lat, lng,
       });
     } else {
       // Town name — fuzzy match (exclude NULL towns from private records)
@@ -3341,6 +3195,14 @@ app.get('/api/seo/metadata', (req, res) => {
           meta.og_title = meta.title;
           meta.og_description = meta.description;
           meta.og_url = meta.canonical;
+        } else {
+          meta.title = `Property Prices Near Singapore ${postal} — HDB & Condo Sales Within 800m | WorthIt`;
+          meta.description = `HDB resale and private property sales within 800m of Singapore ${postal}, with median prices and price trends.`;
+          meta.canonical = `${SEO_BASE_URL}/postal/${postal}`;
+          meta.og_title = meta.title;
+          meta.og_description = meta.description;
+          meta.og_url = meta.canonical;
+          meta.robots = 'noindex, follow'; // any six digits land here
         }
       }
     } else if (/^\/hdb\/[^/]+\/[^/]+$/.test(route)) {

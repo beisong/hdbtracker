@@ -34,7 +34,7 @@
 
 ## Recent Changes (all deployed; live frontend `v=40`)
 
-- **2026-12-24 (v=44)**: every postal code works (`server/postal.js`); private project
+- **2026-12-24 (v=45)**: every postal code works (`server/postal.js`); private project
   positions saved in `scripts/project_coords.csv`, because OneMap started refusing lookups ~24 Nov and the live site lost
   573 of them.
 - **2026-12-24 (v=43)**: Condominium + Apartment shown as one "Condo / Apartment" type;

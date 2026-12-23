@@ -271,9 +271,14 @@ Press releases use neighbourhood names ("Simei", "Chencharu") that don't always 
 
 Try the **project name itself** first — resolves directly via OneMap for most projects:
 ```bash
-curl -s -G "https://www.onemap.gov.sg/api/common/elastic/search" \
-  --data-urlencode "searchVal=<PROJECT NAME>" --data-urlencode "returnGeom=Y" \
-  --data-urlencode "getAddrDetails=Y" --data-urlencode "pageNum=1" | python3 -m json.tool
+venv/bin/python - "<PROJECT NAME>" <<'EOF'
+import json, sys, requests
+sys.path.insert(0, 'scripts')
+import onemap  # logs in with ONEMAP_EMAIL / ONEMAP_EMAIL_PASSWORD from .env; without a login OneMap answers 401
+params = {'searchVal': sys.argv[1], 'returnGeom': 'Y', 'getAddrDetails': 'Y', 'pageNum': 1}
+r = requests.get('https://www.onemap.gov.sg/api/common/elastic/search', params=params, headers=onemap.auth_headers(), timeout=20)
+print(json.dumps(r.json(), indent=2))
+EOF
 ```
 Fall back to the location description's street/landmark name only if that returns nothing.
 

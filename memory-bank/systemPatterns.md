@@ -15,7 +15,7 @@
    bots get the page with the static title). A payload without `title` counts as a failure.
 6. Everyone else → static asset or `index.html` (SPA fallback)
 
-## Server (`server/index.js`, monolithic ~3,600 lines)
+## Server (`server/index.js`, monolithic ~3,750 lines)
 - **Startup**: load `bto_launches.json` (→ `HDB_QUOTED_RESALE`) and `bto_project_blocks.json`
   (→ `BTO_PROJECT_BLOCKS`) *before* opening the DB, then `seedHdbBlockCoords()` / `seedBtoProjects()`
   (only if those tables are missing). Separate writable `feedback.db`.
@@ -23,7 +23,7 @@
   which returns 503 for other `/api/*` calls while `resale.db` is missing.
 - **Endpoints**
   - HDB: `/api/status`, `/api/towns`, `/api/flat-types`, `/api/resolve`, `/api/area-overview`,
-    `/api/nearby-hdb`, `/api/valuation`
+    `/api/nearby-hdb`, `/api/valuation`, `/api/streets`
   - Private: `/api/private/projects`, `/api/private/project-overview`, `/api/private/property-types`,
     `/api/private/district-overview`, `/api/private/district-summary`
   - BTO: `/api/bto/launches`, `/api/bto/projects`, `/api/bto/project-overview`

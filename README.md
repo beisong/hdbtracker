@@ -4,7 +4,7 @@ Instantly check if a Singapore HDB resale flat or private property is fairly pri
 
 ### 🔗 Live site: **[worthit.canlah.app](https://worthit.canlah.app)**
 
-A free tool for Singapore homeowners and buyers — check HDB resale prices, condo transaction history, price trends, and fair-value estimates for any town, district, or project.
+A free tool for Singapore homeowners and buyers — check HDB resale prices, condo transaction history, price trends, and fair-value estimates for any town, district, project, street, MRT station or postal code.
 
 **Check My Price**: search any HDB postal code, enter an asking price, and get a 0–100 Deal Score with a fair-value range from storey-adjusted comparable sales nearby — flat type, size, floor, and remaining lease are inferred automatically from the block's transaction history.
 
@@ -135,10 +135,10 @@ fly machines restart                # restart all machines
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| `503 Database not ready` | No DB file on volume | Run download scripts locally, then `fly ssh sftp put` |
-| OOM kill on SSH | Not enough RAM for Python | Build DB locally and upload via SFTP |
-| SSH auth failed | No SSH certificate | Run `fly ssh issue` then `fly ssh establish` |
-| `no_database` status | DB missing at `/data/resale.db` | Upload via SFTP |
+| `503 Database not ready` | No DB file on volume | `npm run download`, then `npm run deploy:data` |
+| OOM kill on SSH | Not enough RAM for Python | Build the DB locally, then `npm run deploy:data` |
+| SSH auth failed | No SSH certificate | Run `fly ssh issue` |
+| `no_database` status | DB missing at `/data/resale.db` | `npm run deploy:data` |
 
 ### Update Data
 
@@ -157,8 +157,8 @@ npm run deploy:frontend
 
 This runs `npm test`, bumps the `?v=N` cache-bust in `index.html` (`scripts/bump-version.js`),
 uploads `public/` + `functions/` with wrangler (`scripts/deploy-frontend.js`, uses
-`CLOUDFLARE_API_TOKEN` from `.env`), then submits the sitemap to IndexNow. Avoid a bare
-`wrangler pages deploy` — it skips the tests, the version bump and the IndexNow ping.
+`CLOUDFLARE_API_TOKEN` from `.env`), checks that the live files match (`npm run check:live`), then submits the sitemap to IndexNow. Avoid a bare
+`wrangler pages deploy` — it skips the tests, the version bump, the live check and the IndexNow ping.
 
 The SPA calls same-origin `/api/*`; the edge function (`functions/[[path]].js`) proxies it to Fly.io.
 
@@ -166,28 +166,10 @@ The SPA calls same-origin `/api/*`; the edge function (`functions/[[path]].js`) 
 
 The frontend is live at [worthit.canlah.app](https://worthit.canlah.app). Here's how it was configured:
 
-### Step 1: Add domain to Cloudflare
-
-1. Go to [dash.cloudflare.com](https://dash.cloudflare.com) → **Add a site**
-2. Enter your root domain (e.g., `canlah.app`) → Continue
-3. Select **Free plan** → Continue
-4. Review DNS records → Continue
-5. Note the two nameservers Cloudflare provides
-
-### Step 2: Update nameservers at domain registrar
-
-1. At Porkbun (or your registrar) → Domain Management → **Authoritative Nameservers**
-2. Replace with Cloudflare's nameservers
-3. Wait for propagation (minutes to a few hours)
-4. Cloudflare emails you when active
-
-### Step 3: Add custom domain in Cloudflare Pages
-
-1. Go to **Cloudflare Dashboard → Pages → worthit → Custom domains**
-2. Click **Set up a custom domain**
-3. Enter `worthit.canlah.app`
-4. Cloudflare automatically creates the CNAME record and provisions SSL
-5. SSL is automatic (Universal SSL) — no extra steps needed
+1. Cloudflare dashboard → **Add a site** → the root domain (e.g. `canlah.app`), Free plan. Note the two nameservers it gives you.
+2. At the registrar (Porkbun) → Domain Management → **Authoritative Nameservers**: replace them with Cloudflare's. Takes minutes to a
+   few hours; Cloudflare emails you when it is active.
+3. **Cloudflare Dashboard → Pages → worthit → Custom domains** → add `worthit.canlah.app`. The CNAME record and SSL are automatic.
 
 ### Verify
 
@@ -203,15 +185,16 @@ curl -I https://worthit.canlah.app
 | `GET /api/status` | Database status and record count |
 | `GET /api/towns` | List all HDB towns + district labels |
 | `GET /api/flat-types` | List all flat types |
-| `GET /api/resolve?q=` | Resolve town name or postal code |
-| `GET /api/area-overview?town=` | Main HDB market overview endpoint (accepts `lat`/`lng` for 500m radius) |
+| `GET /api/resolve?q=` | Resolve a town, BTO project or any postal code |
+| `GET /api/streets?q=` | Street name autocomplete |
+| `GET /api/area-overview?town=` | Main HDB market overview endpoint (with `lat`/`lng`: 500m radius, or 800m across towns without `town`; `near_street=` for 300m around a street) |
 | `GET /api/valuation?postal=&price=` | Deal Score + fair value from storey-adjusted nearby comps |
 | `POST /api/feedback` | In-app feedback (5/IP/hour + 200/day global cap, separate feedback.db) |
 | `GET /api/private/projects?q=` | Search private property projects |
 | `GET /api/private/project-overview?project=` | Private project details |
 | `GET /api/private/property-types` | List private property types |
 | `GET /api/private/district-summary?districts=` | District aggregate stats |
-| `GET /api/private/district-overview?district=` | Full district overview |
+| `GET /api/private/district-overview?district=` | Full district overview (also by `lat`/`lng` or `near_street=`) |
 | `GET /api/nearby-hdb?lat=&lng=` | Nearby HDB transactions + private projects (800m) |
 | `GET /api/bto/launches` | All BTO launches grouped by exercise |
 | `GET /api/bto/projects?q=` | BTO project autocomplete |
@@ -230,13 +213,21 @@ WorthIt/
 │   ├── fetch_bto_blocks.py      # BTO project → HDB blocks (OneMap)
 │   ├── bto_project_blocks.json  # Output of fetch_bto_blocks.py
 │   ├── hdb_blocks.csv           # HDB block coordinates (seeds hdb_block_coords)
+│   ├── project_coords.csv       # Saved private project positions
+│   ├── onemap.py                # OneMap login for the data scripts
+│   ├── fetch-streets.js         # OpenStreetMap → server/data/streets.json
+│   ├── fetch-postcodes.js       # OpenStreetMap → server/data/postcodes.json
 │   ├── run-python.js            # venv wrapper for the Python scripts (npm run setup/download)
 │   ├── read-feedback.js         # dump in-app feedback (npm run feedback)
 │   ├── bump-version.js          # ?v=N cache-bust, run by deploy scripts
 │   ├── deploy-frontend.js       # wrangler deploy wrapper
+│   ├── check-live.js            # after a deploy: live JS/CSS match public/ (npm run check:live)
 │   └── indexnow-ping.js         # sitemap → IndexNow after frontend deploy
 ├── server/
 │   ├── index.js                 # Express API server
+│   ├── streets.js               # Street names and distances
+│   ├── postal.js                # Postal code lookup (OneMap, then the saved list)
+│   ├── data/                    # streets.json, postcodes.json
 │   └── db/
 │       ├── resale.db            # SQLite database (generated)
 │       └── feedback.db          # In-app feedback (writable, generated)
@@ -247,16 +238,18 @@ WorthIt/
 │   ├── config.js                # API base URL config (same-origin)
 │   ├── css/
 │   │   └── styles.css
-│   └── js/
-│       ├── api.js               # API client
-│       ├── app.js               # Main app logic
-│       ├── charts.js            # Chart.js configs
-│       └── map.js               # Leaflet map
+│   ├── js/
+│   │   ├── api.js               # API client
+│   │   ├── app.js               # Main app logic
+│   │   ├── charts.js            # Chart.js configs
+│   │   └── map.js               # Leaflet map
 │   └── data/mrt_stations.json   # MRT overlay + nearest-station labels
 ├── Dockerfile                   # Fly.io Docker config
 ├── fly.toml                     # Fly.io app config
 ├── tests/                       # Vitest + supertest (npm test); tests/python/ = pytest
 ├── memory-bank/                 # Project context docs (kept current per CLAUDE.md)
+├── bto_launches_info/           # Source PDFs and one reference note per BTO project
+├── FEATURES.md                  # Feature-by-feature code map + open bugs
 ├── design.md                    # UI style guide
 ├── CLAUDE.md                    # Architecture + patterns for Claude Code
 ├── package.json

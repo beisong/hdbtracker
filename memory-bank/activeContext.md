@@ -9,9 +9,8 @@
 
 - **Search indexing (the main open problem)**
   - Google (last checked 2026-11-04): 0 pages indexed; 820 "Discovered – not indexed", 36 "Crawled –
-    not indexed". Two technical causes are fixed (API proxy 2026-09-26, cold-start titles
-    2026-10-24), so backlinks are the biggest lever: `progress.md` § Backlink Playbook,
-    data.gov.sg showcase first.
+    not indexed". Backlinks are the biggest lever: `progress.md` § Backlink
+    Playbook, data.gov.sg showcase first. The search-engine bugs in `FEATURES.md` Appendix B come next.
   - GSC "Request indexing" is manual, ~10–12/day; 11 URLs requested 2026-11-04. **Next**:
     `/hdb/hougang`, `/hdb/bukit-batok`, `/hdb/woodlands/4-room`, `/hdb/punggol/4-room`,
     `/hdb/yishun/4-room`, `/compare/pasir-ris-vs-tampines`, `/compare/ang-mo-kio-vs-bishan`,
@@ -21,46 +20,28 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Open bugs**: map deal-score colouring groups freehold with <75y leases (`map.js`
-  `getLeaseTier(... || 0)`); `api.js` defines `getSeoMetadata` twice, so `head=1` is never sent
-  (harmless, larger download); unexplained identical repeated URA resale rows (same
-  street/month/area/price).
-- **Proposed, not built**: more internal links in bot HTML (town pages → `/compare/` and `/private/`;
+- **Open bugs**: `FEATURES.md` Appendix B is the only list. Start with trailing-slash URLs (search engines get the homepage
+  title and "don't index"), then the landed sales stored 2–3 times.
+- **Repeat every few months**: `node scripts/fetch-streets.js`, `node scripts/fetch-postcodes.js` (its download step has never been
+  run), `python scripts/download_ura_data.py --save-coords` after a good local download.
+- **Proposed, not built**: 8 feature ideas (`progress.md` § Feature Ideas); more internal links in bot HTML (town pages → `/compare/` and `/private/`;
   BTO and compare pages link to little else).
 - **Deferred by choice**: splitting `server/index.js` (see `progress.md`); 404s
   for unresolved deep routes; trimming BTO sitemap URLs.
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=40`)
+## Recent Changes (all deployed; live frontend `v=45`; older ones: `git log`)
 
 - **2026-12-24 (v=45)**: every postal code works (`server/postal.js`); private project
-  positions saved in `scripts/project_coords.csv`, because OneMap started refusing lookups ~24 Nov and the live site lost
-  573 of them.
+  positions saved in `scripts/project_coords.csv`.
 - **2026-12-24 (v=43)**: Condominium + Apartment shown as one "Condo / Apartment" type;
   district cards split new sales from resales.
 - **2026-12-24 (v=42)**: street search (`/street/<name>`, 300m from the street's line). Re-run
   `node scripts/fetch-streets.js` every few months.
-- **2026-12-24**: deploys now check the live JS/CSS files (`scripts/check-live.js`); random test failures fixed (port clash
-  with other local apps, `tests/helpers/createApp.js`).
-- **2026-12-22 (v=40)**: MRT station search (`/mrt/<station>`, 800m); MRT station data corrected from LTA;
+- **2026-12-24**: deploys now check the live JS/CSS files (`scripts/check-live.js`).
+- **2026-12-22 (v=40)**: MRT station search (`/mrt/<station>`, 800m);
   HDB postal codes from our own data; click an HDB price to check it; one map marker per searched block.
-- **2026-12-22 (docs only)**: prompt audit fixes to `CLAUDE.md` and the `seed-bto-launch` skill;
-  memory bank trimmed; `FEATURES.md` added (feature-by-feature code map with a known-bugs appendix).
-- **Nov 2026, `v=39`**: room buttons grouped into 2/3/4/5+ RM everywhere; `/executive` pages retired;
-  private price cards split by size group.
-- **2026-11-12, `v=36`–`v=38`**: landed/generic private sales show and pin by street; generic names
-  kept out of project lists; Freehold lease filter; freehold sorts as longest lease; private lease
-  measured at the sale. Trade-off: typing "landed" finds nothing — use district search + type filter.
-- **2026-11-06**: Nov 2026 BTO made official (7 projects); provisional slugs redirect (301) to them.
-- **2026-11-04, `v=32`**: audit fixes from PRs #1–#10 (true medians, exact BTO slugs, fail-loud
-  refresh, geocode proxy removed, feedback caps), town comparison, nearest-MRT labels, Fly always-on.
-- **2026-10-24, `v=31`**: edge metadata cache + 503 for crawlers, after cold starts served
-  `<title>undefined</title>` on deep URLs.
-- **2026-10-07, `v=29`–`v=30`**: exact private slugs, one title source for SPA and bots, real 404s
-  for junk routes, `/api/*` noindex header.
-- **2026-09-27, `v=27`**: BTO pages show the project's own resales after MOP.
-- **2026-09-26, `v=26`**: same-origin `/api/*` proxy so Googlebot can render pages.
 
 ## Decisions Worth Remembering
 
@@ -70,6 +51,7 @@
   lease, no open-market resale. BTO phases launched <3y apart share the whole precinct's blocks.
 - `/api/*` must stay fetchable by Googlebot's renderer: use the noindex header, not `Disallow`.
 - Cloudflare AI Crawl Control is set to "Do not block" (it was 403-ing ClaudeBot/PerplexityBot).
+- Typing "landed" finds nothing (generic URA names are kept out of project lists): use district search + the type filter.
 - 999-year leaseholds stay numeric in lease filters; only freehold gets its own bucket.
 
 ## BTO Dataset
@@ -79,8 +61,8 @@
 | 2001–2009 | 40 | 59 | Sparsest. Often min-only prices, approximate application dates, combined-type rows; 4 projects with null coords (cancelled / never built). |
 | 2010–2015 | 41 | 169 | From Apr 2010 the brochures have no price table — unit counts from Maps&Plans block tables, prices from secondary sources. |
 | 2016–2020 | 19 | 99 | Mostly housingmap.sg brochures (Annex A often unrecoverable). Aug 2020 `price_max` values are estimated (flagged in its `_curation_note`). |
-| 2021–2026 | 21 | 147 | Official HDB Annex A press releases. Nov 2026 official since 2026-11-06 (7,964 flats incl. 256 CCA; replaced the provisional entry). |
-| **Total** | **121** | **474** | `bto_launches_info/` archives 695 source PDFs + per-project reference notes. |
+| 2021–2026 | 21 | 147 | Official HDB Annex A press releases. Nov 2026 official since 2026-11-06 (7,964 flats incl. 256 CCA). |
+| **Total** | **121** | **474** | `bto_launches_info/` archives 184 source PDFs (plus 29 HTML and 17 JPG captures) and 474 per-project notes. |
 
 Conventions (full detail in CLAUDE.md and the `seed-bto-launch` skill):
 - Pre-Oct-2024 projects keep the old classification labels (Non-Mature/Mature/PLH) — the badge
@@ -118,4 +100,4 @@ Conventions (full detail in CLAUDE.md and the `seed-bto-launch` skill):
 - **Deploy permission**: never deploy unless asked; the user manages commits.
 - **`resale.db` is replaced wholesale** on every refresh, so writable state lives in `feedback.db`.
 - **Stale staging file**: a dropped SFTP can leave `/data/resale.db.new.gz`, which flyctl won't
-  overwrite; `deploy:data` removes it first (this wedged the nightly 2026-07-04 → 2026-08-26).
+  overwrite; `deploy:data` removes it first.

@@ -1,5 +1,12 @@
 # Product Context: WorthIt
 
+## Overview & scope
+WorthIt is a Singapore property resale price tracker: HDB resale transactions (2017 → present, ~250,000) from data.gov.sg and
+URA private property transactions (last ~5 years, ~130,000) in one SQLite database, with a web UI to explore prices, trends and
+deal quality for any HDB town, postal code, street, MRT station or private project.
+- HDB resale flats first; URA private property second; BTO launches as reference data.
+- Past transactions only, not live listings. Values are indicative, not professional appraisals.
+
 ## Why This Project Exists
 Singapore's HDB resale market is complex — prices vary by town, flat type, floor area, storey, lease remaining, and street. Buyers need a quick way to assess if an asking price is fair based on actual transaction data, not just agent estimates.
 
@@ -10,9 +17,9 @@ Singapore's HDB resale market is complex — prices vary by town, flat type, flo
 4. **Geographic uncertainty**: Postal codes don't directly map to HDB "town" categories used in data
 
 ## How It Works — User Flow
-1. User enters a **postal code**, **town name**, **district code** (D01–D28), **private project name**, or **BTO project name**
-2. If postal code: OneMap API resolves it to lat/lng → `hdb_block_coords` distance query finds nearby HDB blocks within 500m (no Nominatim needed)
-3. User can multi-select **flat types** (2–5 Room, Executive) to filter results
+1. User enters a **postal code**, **town name**, **district code** (D01–D28), **street**, **MRT station**, **private project name**, or **BTO project name**
+2. If postal code: an HDB block shows sales in blocks within 500m; a condo opens its own page; any other building shows all sales within 800m
+3. User can multi-select **flat types** (2 / 3 / 4 / 5+ RM) to filter results
 4. The app displays:
    - **Area overview**: median prices, transaction volume, popular flat types
    - **Price trends**: dual-line chart (blue HDB + purple private) with 6m/1y/3y/5y % change
@@ -25,7 +32,8 @@ Singapore's HDB resale market is complex — prices vary by town, flat type, flo
 7. **BTO projects**: search a BTO project name or browse `/bto` → flats, launch prices, BTO vs
    nearby-resale comparison; projects past their 5-year MOP also show their own resale transactions
 8. URL routing: `/hdb/<town>`, `/hdb/<town>/<flat-type>`, `/district/<code>`, `/private/<project>`,
-   `/postal/<code>`, `/bto/<project>`, `/check/<postal>` — shareable and bot-indexable
+   `/postal/<code>`, `/street/<street>`, `/mrt/<station>`, `/compare/<a>-vs-<b>`, `/bto/<project>`, `/check/<postal>` — all
+   shareable; street, station, check and non-HDB postal pages are kept out of search engines
 
 ## User Experience Goals
 - **Instant**: Results appear within seconds

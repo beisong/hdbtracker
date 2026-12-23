@@ -5,6 +5,8 @@
 #
 # Required repo secrets (Settings → Secrets and variables → Actions):
 #   URA_API_ACCESS_KEY  — URA API access key (copy from .env)
+#   ONEMAP_EMAIL, ONEMAP_EMAIL_PASSWORD — OneMap login (copy from .env); without it new condos
+#                         and blocks get no map position (the run warns but still succeeds)
 #   FLY_API_TOKEN       — Fly ORG token:
 #                         fly tokens create org
 #                         Must be an org token, NOT `fly tokens create deploy` —
@@ -61,6 +63,8 @@ jobs:
         run: npm run download
         env:
           URA_API_ACCESS_KEY: ${{ secrets.URA_API_ACCESS_KEY }}
+          ONEMAP_EMAIL: ${{ secrets.ONEMAP_EMAIL }}
+          ONEMAP_EMAIL_PASSWORD: ${{ secrets.ONEMAP_EMAIL_PASSWORD }}
 
       # ── Sanity check ──────────────────────────────────────────────────────
       # Refuse to deploy an obviously partial/empty DB. The download scripts
@@ -73,7 +77,12 @@ jobs:
           db = sqlite3.connect('server/db/resale.db')
           hdb = db.execute("SELECT COUNT(*) FROM transactions WHERE dataset_source != 'URA_PRIVATE'").fetchone()[0]
           ura = db.execute("SELECT COUNT(*) FROM transactions WHERE dataset_source = 'URA_PRIVATE'").fetchone()[0]
+          unplaced = db.execute("""SELECT COUNT(*) FROM (SELECT DISTINCT t.project, t.street_name FROM transactions t
+              LEFT JOIN project_coords c ON c.project = t.project AND c.street_name = COALESCE(t.street_name, '')
+              WHERE t.dataset_source = 'URA_PRIVATE' AND c.project IS NULL)""").fetchone()[0]
           db.close()
+          if unplaced > 25:
+              print(f"::warning::{unplaced} private projects have no map position - check the OneMap login")
           print(f"HDB rows: {hdb:,} (min {MIN_HDB:,})")
           print(f"URA rows: {ura:,} (min {MIN_URA:,})")
           if hdb < MIN_HDB or ura < MIN_URA:

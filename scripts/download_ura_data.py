@@ -4,6 +4,7 @@ Download URA Private Residential Property Transaction data into SQLite database.
 Adds data to the existing HDB database with compatible schema.
 """
 
+import csv
 import os
 import sys
 import json
@@ -12,6 +13,8 @@ import sqlite3
 import requests
 from datetime import datetime
 from pyproj import Transformer
+
+import onemap
 
 # SVY21 → WGS84 transformer
 transformer = Transformer.from_crs('EPSG:3414', 'EPSG:4326', always_xy=True)
@@ -31,6 +34,7 @@ PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
 DB_PATH = os.environ.get('DB_PATH', os.path.join(PROJECT_DIR, 'server', 'db', 'resale.db'))
 DB_DIR = os.path.dirname(DB_PATH)
 ENV_PATH = os.path.join(PROJECT_DIR, '.env')
+COORDS_CSV = os.path.join(SCRIPT_DIR, 'project_coords.csv')
 
 
 def get_ura_access_key():
@@ -391,9 +395,13 @@ def onemap_search(query):
                 'returnGeom': 'Y',
                 'getAddrDetails': 'N',
                 'pageNum': 1,
-            }, headers={'User-Agent': 'WorthIt/1.0'}, timeout=10)
+            }, headers=onemap.auth_headers(), timeout=10)
+            if resp.status_code in (401, 403):
+                raise onemap.OneMapAuthError(f'OneMap refused the token ({resp.status_code})')
             resp.raise_for_status()
             results = resp.json().get('results', [])
+        except onemap.OneMapAuthError:
+            raise
         except Exception as e:
             if backoff is None:
                 raise
@@ -407,10 +415,46 @@ def onemap_search(query):
         return (lat, lng) if lat and lng else None
 
 
-def geocode_missing_projects(conn, budget_secs=GEOCODE_BUDGET_SECS):
-    """Use OneMap API to geocode projects missing from project_coords, most recently
-    transacted first, stopping once budget_secs have elapsed."""
-    rows = conn.execute('''
+def fill_saved_coords(conn, path=COORDS_CSV):
+    """Fill projects URA gives no position for from the saved file, so a OneMap outage can't
+    empty the map (it did for a month in 2026). URA's own positions are never replaced."""
+    if not os.path.exists(path):
+        return 0
+    with open(path, newline='') as f:
+        saved = {(r['project'], r['street_name']): (float(r['lat']), float(r['lng'])) for r in csv.DictReader(f)}
+    rows = [(project, street or '', district, segment, *saved[(project, street or '')])
+            for project, street, district, segment in missing_projects(conn) if (project, street or '') in saved]
+    conn.executemany('''
+        INSERT OR IGNORE INTO project_coords (project, street_name, district, market_segment, latitude, longitude)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', rows)
+    conn.commit()
+    print(f"   📍 Filled {len(rows)} positions from {os.path.basename(path)}")
+    return len(rows)
+
+
+def save_coords_file(db_path=DB_PATH, path=COORDS_CSV):
+    """Add every position in the database to the saved file (`python scripts/download_ura_data.py --save-coords`).
+    Keeps entries the database no longer has."""
+    saved = {}
+    if os.path.exists(path):
+        with open(path, newline='') as f:
+            saved = {(r['project'], r['street_name']): (r['lat'], r['lng']) for r in csv.DictReader(f)}
+    conn = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+    for project, street, lat, lng in conn.execute(
+            'SELECT project, street_name, latitude, longitude FROM project_coords WHERE latitude IS NOT NULL'):
+        saved[(project, street)] = (round(lat, 6), round(lng, 6))
+    conn.close()
+    with open(path, 'w', newline='') as f:
+        out = csv.writer(f, lineterminator='\n')
+        out.writerow(['project', 'street_name', 'lat', 'lng'])
+        out.writerows([*key, *saved[key]] for key in sorted(saved))
+    print(f"✅ {len(saved):,} positions in {path}")
+
+
+def missing_projects(conn):
+    """(project, street, district, segment) pairs with sales but no position, most recently transacted first"""
+    return conn.execute('''
         SELECT t.project, t.street_name, t.district, t.market_segment
         FROM transactions t
         LEFT JOIN project_coords pc
@@ -421,6 +465,12 @@ def geocode_missing_projects(conn, budget_secs=GEOCODE_BUDGET_SECS):
         GROUP BY t.project, t.street_name
         ORDER BY MAX(t.month) DESC, t.project
     ''').fetchall()
+
+
+def geocode_missing_projects(conn, budget_secs=GEOCODE_BUDGET_SECS):
+    """Use OneMap API to geocode projects missing from project_coords, most recently
+    transacted first, stopping once budget_secs have elapsed."""
+    rows = missing_projects(conn)
 
     if not rows:
         print("   ✅ No missing project coordinates to geocode")
@@ -452,6 +502,9 @@ def geocode_missing_projects(conn, budget_secs=GEOCODE_BUDGET_SECS):
                 hit = onemap_search(query)
                 if hit:
                     break
+        except onemap.OneMapAuthError as e:
+            onemap.warn(f"{len(rows) - i} private projects have no position: {e}")
+            break
         except Exception as e:
             failed.append(label)
             print(f"   [{i+1}/{len(rows)}] ❌ {label}: {e}")
@@ -540,7 +593,8 @@ def main():
 
     print(f"\n📍 Saved coordinates for {total_coords:,} projects")
 
-    # Geocode any projects still missing coordinates via OneMap
+    # Projects URA gives no position for: our saved file first, then OneMap
+    fill_saved_coords(conn)
     geocode_missing_projects(conn)
 
     # Indexes for private property lookups
@@ -560,4 +614,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    save_coords_file() if '--save-coords' in sys.argv else main()

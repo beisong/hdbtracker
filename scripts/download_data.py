@@ -11,6 +11,8 @@ import sqlite3
 import requests
 from datetime import datetime
 
+import onemap
+
 # Dataset IDs
 DATASETS = {
     'primary': 'd_8b84c4ee58e3cfc0ece0d773c8ca6abc',       # Jan 2017 - May 2026 (PRIMARY)
@@ -406,6 +408,11 @@ def geocode_missing_hdb_blocks(conn):
     print(f"\n🌍 Geocoding {len(rows)} HDB blocks missing coordinates via OneMap...")
     ONEMAP_URL = 'https://www.onemap.gov.sg/api/common/elastic/search'
     geocoded, failed = 0, []
+    try:
+        headers = onemap.auth_headers()
+    except onemap.OneMapAuthError as e:
+        onemap.warn(f"{len(rows)} HDB blocks have no position: {e}")
+        return
 
     for i, (block, street) in enumerate(rows):
         query = f"BLK {block} {street}"
@@ -415,7 +422,7 @@ def geocode_missing_hdb_blocks(conn):
                 resp = requests.get(ONEMAP_URL, params={
                     'searchVal': query, 'returnGeom': 'Y',
                     'getAddrDetails': 'Y', 'pageNum': 1,
-                }, headers={'User-Agent': 'WorthIt/1.0'}, timeout=10)
+                }, headers=headers, timeout=10)
                 resp.raise_for_status()
                 results = resp.json().get('results', [])
                 if results:

@@ -30,6 +30,8 @@ import urllib.parse
 import urllib.request
 from datetime import date
 
+import onemap
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 LAUNCHES_PATH = os.path.join(SCRIPT_DIR, 'bto_launches.json')
 OUT_PATH = os.path.join(SCRIPT_DIR, 'bto_project_blocks.json')
@@ -97,9 +99,12 @@ def onemap_search(query):
                 print(f'      ⏳ OneMap throttled/failed, retrying in {wait}s (attempt {attempt + 1})')
             time.sleep(wait or REQUEST_GAP_S)
             try:
-                with urllib.request.urlopen(f'{ONEMAP_URL}?{params}', timeout=20) as resp:
+                req = urllib.request.Request(f'{ONEMAP_URL}?{params}', headers=onemap.auth_headers())
+                with urllib.request.urlopen(req, timeout=20) as resp:
                     data = json.loads(resp.read())
                 break
+            except onemap.OneMapAuthError:
+                raise
             except Exception as e:  # HTTP 429/5xx, timeouts, and throttled empty bodies all land here
                 last_err = e
         if data is None:

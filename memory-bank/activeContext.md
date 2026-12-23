@@ -20,8 +20,7 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Open bugs**: `FEATURES.md` Appendix B is the only list. Start with trailing-slash URLs (search engines get the homepage
-  title and "don't index"), then the landed sales stored 2–3 times.
+- **Open bugs**: `FEATURES.md` Appendix B is the only list.
 - **Repeat every few months**: `node scripts/fetch-streets.js`, `node scripts/fetch-postcodes.js` (its download step has never been
   run), `python scripts/download_ura_data.py --save-coords` after a good local download.
 - **Proposed, not built**: 8 feature ideas (`progress.md` § Feature Ideas); more internal links in bot HTML (town pages → `/compare/` and `/private/`;
@@ -31,8 +30,9 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=45`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=46`; older ones: `git log`)
 
+- **2026-12-24 (v=46)**: repeated landed sales dropped in `download_ura_data.py`; trailing-slash addresses redirect.
 - **2026-12-24 (v=45)**: every postal code works (`server/postal.js`); private project
   positions saved in `scripts/project_coords.csv`.
 - **2026-12-24 (v=43)**: Condominium + Apartment shown as one "Condo / Apartment" type;

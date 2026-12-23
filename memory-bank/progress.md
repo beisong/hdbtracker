@@ -3,7 +3,7 @@
 > What works, what is outstanding, and why. Change history is in git; recent changes are in
 > `activeContext.md`.
 
-## What Works (all deployed — frontend `v=45`)
+## What Works (all deployed — frontend `v=46`)
 
 **Search & analysis**
 - ✅ Search by town, any postal code (HDB: 500m; condo: its own page; other buildings: 800m), street (300m), MRT station
@@ -40,7 +40,7 @@
 - ✅ Daily automated data refresh (GitHub Actions → build → gzip → SFTP → atomic swap → restart).
 - ✅ Light/dark theme; mobile UX (jump bar, FAB, share, card tap → map highlight).
 - ✅ In-app feedback → separate `feedback.db`; GA4 with SPA page views + custom events.
-- ✅ 454 unit + integration tests + 145 pytest tests (data scripts) + 19 smoke tests; every deploy
+- ✅ 458 unit + integration tests + 148 pytest tests (data scripts) + 19 smoke tests; every deploy
   gated on `npm test`.
 - ✅ Nightly refresh fails loudly on partial downloads and refuses to deploy a short DB.
 
@@ -59,8 +59,7 @@
 
 ## Feature Ideas (proposed 2026-11-13, ranked by usefulness to buyers and owners; S = under a day, M = a few days)
 
-Suggested order: 1 and 2 together (same card, same endpoint), then 3, then the rest. Fix the repeated landed sales
-(`FEATURES.md` Appendix B) before 4 and 5: they skew private averages.
+Suggested order: 1 and 2 together (same card, same endpoint), then 3, then the rest.
 
 1. **"What's my flat worth?"** (S–M) — a fair-value range without an asking price, for sellers and owners. `/api/valuation` returns
    early when `price` is missing; move that below the fair-value maths and return the range with a null score. The price box

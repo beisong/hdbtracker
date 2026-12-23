@@ -604,12 +604,7 @@ same title/description after each client-side navigation.
 
 **⚠ Suspected bugs**
 - `public/js/api.js` defines `getSeoMetadata` **twice** (the first with `head=1`, the second without — verified);
-  the later wins, so the SPA downloads full bot payloads on every navigation. CLAUDE.md says it uses `head=1`.
-- Trailing-slash bot URLs (`/hdb/bedok/`): the edge strips the slash only for its 404 check
-  (`routePath`) and sends the raw `url.pathname` to `/api/seo/metadata`.
-  `slugToTown("bedok/")` finds nothing → homepage defaults (with a title) + soft-404 `noindex`, which
-  the edge caches 24h. Confirmed live 2026-12-24: Cloudflare does not redirect
-  the slash first.
+  the later wins, so the SPA downloads full bot payloads on every navigation.
 
 ---
 
@@ -634,6 +629,7 @@ pairs. `lastmod` = `MAX(month)-01` for resale pages; `/bto` uses today, BTO proj
 
 **Invariants / gotchas**
 - Production `/robots.txt` comes from the edge; `public/robots.txt` is only served locally — keep both in sync by hand (they match today).
+- `/hdb/bedok/` and other trailing-slash routes 301 to the address without the slash.
 - A new SPA route shape **must** be added to `SPA_ROUTE_PATTERNS` or it 404s for everyone.
 - `/executive` routes 404 (patterns only allow `[2-5]-room`). Unresolvable deep routes stay 200 + server noindex.
 - Server `sitemapCache` is in-process, cleared by restart (`deploy:data` restarts).
@@ -722,6 +718,8 @@ untouched) → add columns / migrate → one transaction: DELETE all URA rows, i
 (rollback keeps old rows) → geocode missing (generic names query street only) → indexes.
 
 **Invariants / gotchas**
+- URA repeats some landed streets' whole sales list once per property type (242 streets in Dec 2026): `drop_repeats` keeps one copy.
+  Identical condo sales are real separate units, so never dedupe row by row.
 - `parse_tenure`: freehold → null lease; leasehold → remaining at sale year, clamped ≥0.
 - Generic names span hundreds of streets — hence the `(project, street_name)` key.
 - No short-count check for URA (no total to compare).
@@ -831,11 +829,6 @@ The only bug list: add new ones here; when one is fixed, delete it here and in t
 the rest were read in the code, not run.
 
 **Data**
-- **Landed sales stored 2–3 times** (**Live**; §18): `insert_transactions` in `download_ura_data.py` inserts URA's entries as they
-  come. In the Nov 2026 data 252 landed streets had their whole list repeated (173 twice, 79 three times), and in 243 of them the
-  number of copies equals the number of property types sold there, so URA probably returns the street once per type (inferred;
-  the raw response was not inspected). Land-title rows: 10,865 stored, 8,575 distinct (`type_of_area = 'Land'`). Skews counts,
-  averages and trends, and lists the same sale twice. Check: `KEW DRIVE` under `LANDED HOUSING DEVELOPMENT` has 33 rows, 11 distinct.
 - An empty URA batch would pass both nightly guards (§18, §19): `Status: Success` with no `Result` is accepted, and losing one of
   batches 1, 2 or 4 still leaves more than 100k URA rows. Never observed.
 - HDB rebuild deletes the DB before fallible steps; HDB geocoding has no time budget (§17).
@@ -844,7 +837,6 @@ the rest were read in the code, not run.
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 
 **Search engines**
-- Trailing-slash bot URLs get homepage metadata + `noindex`, cached 24h at the edge (**Live**: `/hdb/bedok/`; §14) — riskiest SEO item.
 - Duplicate indexable URLs (**Live**): the canonical is built from the requested slug, so `/hdb/BEDOK`, or a partial slug such as
   `/private/pinery` that resolves by fuzzy match, is its own canonical. Private, town and town × room branches.
 - EC pages claim a wrong MOP year (**Live**: The Rivervale, a 1990s EC, says "MOP 2022"): the year comes from the first sale in the

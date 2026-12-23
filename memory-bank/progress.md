@@ -3,7 +3,7 @@
 > What works, what is outstanding, and why. Change history is in git; recent changes are in
 > `activeContext.md`.
 
-## What Works (all deployed — frontend `v=42`)
+## What Works (all deployed — frontend `v=43`)
 
 **Search & analysis**
 - ✅ Search by town, postal code (500m true-radius via `hdb_block_coords`), district (D01–D28),

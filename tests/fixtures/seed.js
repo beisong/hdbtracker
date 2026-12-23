@@ -171,6 +171,11 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     [null,'TERRACE',null,'JALAN CHEMPAKA KUNING',null,170,'FREEHOLD',null,4800000,28235,'2025-05','URA_PRIVATE','LANDED HOUSING DEVELOPMENT','16','OCR','Resale','Land'],
   ];
 
+  // Last sold more than 12 months before the newest fixture sale (2025-05)
+  const oldGrove = [
+    [null,'CONDOMINIUM',null,'OLD GROVE ROAD',null,100,'FREEHOLD',null,1000000,10000,'2022-01','URA_PRIVATE','OLD GROVE','25','OCR','Resale','Strata'],
+  ];
+
   const insertAll = db.transaction((rows) => {
     for (const row of rows) insertTx.run(...row);
   });
@@ -187,7 +192,7 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     ['CENTRAL AREA','3 ROOM','4','SELEGIE RD','40 TO 42',65,'MODEL A',90,900000,13846,'2025-04','HDB',null,null,null,'Resale',null],
     ['CENTRAL AREA','4 ROOM','5','SELEGIE RD','10 TO 12',90,'MODEL A',60,500000,5555,'2025-05','HDB',null,null,null,'Resale',null],
   ];
-  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed]);
+  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove]);
 
   // Project coords
   const insertCoord = db.prepare(`
@@ -198,6 +203,8 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
   insertCoord.run('THE CANOPY', '11', 1.3400, 103.8450, 'TOA PAYOH RISE', 'RCR');
   insertCoord.run('LANDED HOUSING DEVELOPMENT', '16', 1.3290, 103.9420, 'KEW CRESCENT', 'OCR');
   insertCoord.run('LANDED HOUSING DEVELOPMENT', '16', 1.3310, 103.9440, 'JALAN CHEMPAKA KUNING', 'OCR');
+
+  insertCoord.run('OLD GROVE', '25', 1.4400, 103.7800, 'OLD GROVE ROAD', 'OCR');
 
   // HDB block coords — covers BEDOK fixture addresses
   const insertBlock = db.prepare(`

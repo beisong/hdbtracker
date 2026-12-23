@@ -36,6 +36,8 @@ describe('edge 404 for unknown routes', () => {
     '/postal/123',
     '/mrt',
     '/mrt/a/b',
+    '/street',
+    '/street/a/b',
     '/compare',
     '/compare/a/b/c',
     '/hdb/bedok/executive', // retired: Executive is part of 5 Room+
@@ -57,6 +59,7 @@ describe('edge 404 for unknown routes', () => {
     '/district/16',
     '/postal/520123',
     '/mrt/tampines',
+    '/street/tampines-street-34',
     '/check',
     '/check/520123',
     '/compare/bedok-vs-tampines',

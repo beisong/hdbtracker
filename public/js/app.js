@@ -204,6 +204,14 @@ const App = {
       return;
     }
 
+    // /street/<street-slug> — sales around a street
+    const streetMatch = path.match(/^\/street\/([^/]+)$/);
+    if (streetMatch) {
+      document.getElementById('search-input').value = streetMatch[1].replace(/-+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      await this.search({ street: streetMatch[1] });
+      return;
+    }
+
     // /check — tool landing: prompt for a postal code
     if (path === '/check') {
       const input = document.getElementById('search-input');
@@ -351,6 +359,8 @@ const App = {
       path = `/bto/${slug}`;
     } else if (type === 'mrt' && data?.name) {
       path = `/mrt/${this._slugify(data.name)}`;
+    } else if (type === 'street' && data?.slug) {
+      path = `/street/${data.slug}`;
     } else if (type === 'bto-index') {
       path = '/bto';
     } else if (type === 'compare' && data?.path) {
@@ -428,6 +438,7 @@ const App = {
         // Re-filter only the results on screen (not a hidden page left over from before a compare / BTO index view)
         const resultsShown = !document.getElementById('results-section')?.classList.contains('hidden');
         if (this.currentTown || (resultsShown && this.lastResolvedData?.isMrt)) this.search();
+        else if (resultsShown && this.lastResolvedData?.isStreet) this.search({ street: this.lastResolvedData.slug });
         else if (!resultsShown) return;
         else if (this.lastResolvedData?.isBto && this._btoData) {
           this._renderBtoFiltered(this._btoData);
@@ -700,7 +711,8 @@ const App = {
     }
   },
 
-  async search() {
+  /** street: open this street (slug) whatever the input says; its name can also be a condo's */
+  async search({ street = null } = {}) {
     const input = document.getElementById('search-input').value.trim();
     if (!input) { this.showAlert('Please enter a town name, postal code, or project name.'); return; }
 
@@ -709,7 +721,7 @@ const App = {
     const districtMatch = input.match(/^(?:D(?:ISTRICT)?\s*)(\d{1,2})$/i);
 
     // GA4 Event 1: search
-    const _searchType = isPostalCode ? 'postal' : districtMatch ? 'district' : mrtName ? 'mrt' : 'town';
+    const _searchType = street ? 'street' : isPostalCode ? 'postal' : districtMatch ? 'district' : mrtName ? 'mrt' : 'town';
     this.track('search', { search_type: _searchType, query: input });
 
     const btn = document.getElementById('search-btn');
@@ -720,6 +732,14 @@ const App = {
     btnLoading.classList.remove('hidden');
 
     try {
+      if (street) {
+        if (!await this._showStreet(street)) {
+          this.track('search_failed', { query: input, failure_reason: 'no_street' });
+          this.showAlert('Street not found.');
+        }
+        return;
+      }
+
       // Check if input is a district code (e.g., "D01", "D22", "District 22")
       if (districtMatch) {
         this.pinnedBlock = null;
@@ -773,12 +793,16 @@ const App = {
           const exact = projectResults.projects.find(p =>
             p.project.toUpperCase() === input.toUpperCase()
           );
+          // A full street name beats a project that only contains it
+          if (!exact && await this._showStreetNamed(input)) return;
           const privateProject = exact || projectResults.projects[0];
           const data = await API.getPrivateProjectOverview(privateProject.project);
           if (data.found) {
             this._showPrivateProject(data, '', null, null);
             return;
           }
+        } else if (await this._showStreetNamed(input)) {
+          return;
         }
 
         this.track('search_failed', { query: input, failure_reason: 'no_hdb_no_private' });
@@ -843,22 +867,62 @@ const App = {
     this.lastResolvedData = {
       lat: station.lat, lng: station.lng, town: null, isMrt: true, name: station.name, projectName: `${station.name} MRT`,
     };
+    this._renderArea(hdb, priv);
+  },
+
+  /** Sales within 300m of a street's whole line. False when there is no such street. */
+  async _showStreet(street) {
+    const overview = await API.getStreetOverview(street, this._getFlatTypeParam());
+    if (!overview) return false;
+    const { hdb, priv } = overview;
+    const { name, slug, lines } = hdb.near_street;
+    this.currentTown = null;
+    this.currentStreet = null;
+    this.currentPostalCode = null;
+    this.pinnedBlock = null;
+    this.lastResolvedData = { lat: null, lng: null, town: null, isStreet: true, name, slug, lines, projectName: name };
+    document.getElementById('search-input').value = name;
+    this._renderArea(hdb, priv);
+    return true;
+  },
+
+  /** Opens the street whose full name was typed ("tampines st 34"); a partial name never picks one */
+  async _showStreetNamed(input) {
+    const { streets } = await API.searchStreets(input, 1).catch(() => ({})); // never block the project search
+    return !!streets?.[0]?.exact && this._showStreet(streets[0].slug);
+  },
+
+  _renderArea(hdb, priv) {
     // most_popular_type ignores the room buttons, so a filter that matches nothing keeps the HDB layout
     if (!hdb.town_summary.most_popular_type && priv.found) {
+      // A street also lists HDB blocks whose last sale is older than 12 months
+      if (this.lastResolvedData.isStreet) {
+        priv.recent_transactions = [...priv.recent_transactions, ...hdb.recent_transactions];
+      }
       this.renderDistrictResults(priv);
       return;
     }
     hdb.private_trend_data = priv.trend_data || [];
+    hdb.has_private_sales = !!priv.recent_transactions?.length;
     this.renderResults(hdb, '');
     if (priv.found) this.renderPrivateSummary(priv);
+    else this._mergePrivateSales(priv); // street with only older private sales: list them, no 12-month panel
+  },
+
+  /** What an MRT or street page is centred on; null for every other search */
+  _searchedArea() {
+    const r = this.lastResolvedData;
+    if (r?.isMrt) return { ...r, type: 'mrt', badge: 'MRT', within: 'Within 800m (straight line)' };
+    if (r?.isStreet) return { ...r, type: 'street', badge: 'Street', within: 'Within 300m of the street (straight line)' };
+    return null;
   },
 
   renderResults(data, addressInfo) {
-    const station = this.lastResolvedData?.isMrt ? this.lastResolvedData : null;
+    const area = this._searchedArea();
     // GA4 Event 2: view_results
     this.track('view_results', {
-      result_type: station ? 'mrt' : 'hdb',
-      location: station ? station.name : data.town,
+      result_type: area ? area.type : 'hdb',
+      location: area ? area.name : data.town,
       transaction_count: data.town_summary?.total_transactions_12m || 0,
     });
 
@@ -868,21 +932,21 @@ const App = {
     this._onResultsShown();
 
     // Town header
-    const title = station ? station.projectName : data.town;
+    const title = area ? area.projectName : data.town;
     document.getElementById('town-title').textContent = title + addressInfo;
 
     const ts = data.town_summary;
 
     // Show proximity badge if street-filtered
     const subtitleParts = [];
-    const noSales = station && !data.street_filtered;
+    const noSales = area && !data.street_filtered && !data.has_private_sales;
     if (noSales) {
-      subtitleParts.push('No HDB or private sales found within 800m (straight line)');
+      subtitleParts.push(`No HDB or private sales found ${area.within.toLowerCase()}`);
       document.getElementById('charts-section')?.classList.add('hidden');
       document.getElementById('percentiles-section')?.classList.add('hidden');
       document.getElementById('transactions-section')?.classList.add('hidden');
-    } else if (station) {
-      subtitleParts.push(`Within 800m (straight line) • ${ts.total_transactions_12m.toLocaleString()} HDB transactions in last 12 months`);
+    } else if (area) {
+      subtitleParts.push(`${area.within} • ${ts.total_transactions_12m.toLocaleString()} HDB transactions in last 12 months`);
     } else if (data.street_filtered && data.street_names.length > 0) {
       subtitleParts.push(`📍 Near ${data.street_names[0]} — ${ts.total_transactions_12m.toLocaleString()} nearby transactions`);
     } else {
@@ -965,8 +1029,8 @@ const App = {
     const mapLoad = TransactionMap.load(this.allTransactions, this.lastResolvedData);
 
     // Update URL and meta for HDB search
-    this.updateSeoForSearch(station ? 'mrt' : 'hdb', station || data);
-    if (station) return; // _showMrtStation() adds the private sales
+    this.updateSeoForSearch(area ? area.type : 'hdb', area || data);
+    if (area) return; // _renderArea() adds the private sales
 
     // Postal searches know the exact block — offer the asking-price check
     if (this.currentPostalCode) this.loadValuationCard({ postal: this.currentPostalCode }, {}, 'postal_search');
@@ -1070,6 +1134,11 @@ const App = {
       projectsEl.innerHTML = '';
     }
 
+    this._mergePrivateSales(data);
+  },
+
+  /** Adds an overview's private sales to the transaction list and map */
+  _mergePrivateSales(data) {
     // Build project_coords lookup for attaching lat/lng to transactions
     const projectGeoMap = {};
     if (data.project_coords) {
@@ -1111,11 +1180,11 @@ const App = {
   },
 
   renderDistrictResults(data) {
-    const station = this.lastResolvedData?.isMrt ? this.lastResolvedData : null;
+    const area = this._searchedArea();
     // GA4 Event 2: view_results
     this.track('view_results', {
-      result_type: station ? 'mrt' : 'district',
-      location: station ? station.name : `D${data.district}`,
+      result_type: area ? area.type : 'district',
+      location: area ? area.name : `D${data.district}`,
       transaction_count: data.summary?.total_transactions || 0,
     });
 
@@ -1127,12 +1196,12 @@ const App = {
     // District header with label
     document.getElementById('town-title').innerHTML =
       `<span class="inline-flex items-center gap-2">` +
-      `<span class="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-semibold uppercase tracking-wider">${station ? 'MRT' : 'District'}</span>` +
-      `${station ? station.projectName : data.district_label}</span>`;
+      `<span class="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-semibold uppercase tracking-wider">${area ? area.badge : 'District'}</span>` +
+      `${area ? area.projectName : data.district_label}</span>`;
 
     const s = data.summary;
     const subtitleParts = [];
-    if (station) subtitleParts.push('Within 800m (straight line)', 'No HDB sales in last 12 months');
+    if (area) subtitleParts.push(area.within, 'No HDB sales in last 12 months');
     if (data.related_hdb_towns && data.related_hdb_towns.length > 0) {
       subtitleParts.push(`HDB Towns: ${data.related_hdb_towns.join(', ')}`);
     }
@@ -1226,7 +1295,7 @@ const App = {
     document.getElementById('tx-sort').value = 'date-desc';
 
     // Update URL and meta for district search
-    this.updateSeoForSearch(station ? 'mrt' : 'district', station || data);
+    this.updateSeoForSearch(area ? area.type : 'district', area || data);
 
     // Build project_coords lookup for map rendering
     const districtGeoMap = {};
@@ -2463,6 +2532,7 @@ const App = {
     this._acLatestQuery = query;
     const q = query.toUpperCase();
     const items = [];
+    const streetsReq = query.length >= 3 ? API.searchStreets(query, 4).catch(() => null) : null;
 
     // 1. Match towns
     for (const town of (this._towns || [])) {
@@ -2502,7 +2572,12 @@ const App = {
       } catch (e) { /* ignore */ }
     }
 
-    // 5. Search BTO projects (only if 2+ chars — project names are short and specific)
+    // 5. Match streets (requested above, alongside the other lookups)
+    for (const s of (await streetsReq)?.streets || []) {
+      items.push({ type: 'street', label: s.name, value: s.name, slug: s.slug, icon: '🛣️' });
+    }
+
+    // 6. Search BTO projects (only if 2+ chars — project names are short and specific)
     if (query.length >= 2) {
       try {
         const results = await API.searchBtoProjects(query, 3);
@@ -2532,7 +2607,7 @@ const App = {
           <div class="text-sm text-gray-900 dark:text-white truncate">${item.label}</div>
           ${item.sub ? `<div class="text-xs text-gray-500 truncate">${item.sub}</div>` : ''}
         </div>
-        <span class="text-[10px] px-1.5 py-0.5 rounded ${item.type === 'town' ? 'bg-brand-500/10 text-brand-400' : item.type === 'district' ? 'bg-amber-500/10 text-amber-400' : item.type === 'mrt' ? 'bg-red-500/10 text-red-400' : item.type === 'bto' ? 'bg-orange-500/10 text-orange-400' : 'bg-purple-500/10 text-purple-400'}">${item.type}</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded ${item.type === 'town' ? 'bg-brand-500/10 text-brand-400' : item.type === 'district' ? 'bg-amber-500/10 text-amber-400' : item.type === 'mrt' ? 'bg-red-500/10 text-red-400' : item.type === 'bto' ? 'bg-orange-500/10 text-orange-400' : item.type === 'street' ? 'bg-green-500/10 text-green-400' : 'bg-purple-500/10 text-purple-400'}">${item.type}</span>
       </div>
     `).join('');
   },
@@ -2577,6 +2652,7 @@ const App = {
       this.track('search', { search_type: 'bto', query: item.value });
       return;
     }
+    if (item.type === 'street') { this.search({ street: item.slug }); return; }
     this.search();
   },
 

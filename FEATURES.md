@@ -217,6 +217,12 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
 - MRT lines show by default on station pages only; the Show/Hide button overrides that until reload (`MrtOverlay.userChoice`).
 - MRT lines depend on hand-written `lineSegments` ranges; new stations outside a range won't connect.
 
+- **Street search** (`/street/<slug>`): `App.search({ street })` or a full name typed (`_showStreetNamed`) → `_showStreet` →
+  `API.getStreetOverview` → `_renderArea` (shared with stations) → `findNearStreet` in `server/index.js`, distance maths in
+  `server/streets.js`. `map.js` `render()` draws `resolvedData.lines`. Tests: `tests/integration/street.test.js`.
+- **Street file** (`server/data/streets.json`): `node scripts/fetch-streets.js` asks Overpass (OpenStreetMap) once for every named
+  street and prints which of our streets have no line. A 5xx means the shared server is busy: retry later.
+
 **Station file** (`public/data/mrt_stations.json`, hand-maintained; nothing refreshes it automatically)
 - **Positions**: midpoint of a station's exits in LTA's "LTA MRT Station Exit (GEOJSON)" on data.gov.sg
   (dataset `d_b39d3a0871985372d7e1637193335da5`). On 2026-12-22 every station over 100m out was corrected.

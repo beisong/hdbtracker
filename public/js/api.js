@@ -58,6 +58,24 @@ const API = {
     return { hdb, priv };
   },
 
+  /** HDB and private overviews for sales within 300m of a street (name or slug); null if there is no such street */
+  async getStreetOverview(street, flatType = 'ALL') {
+    const params = new URLSearchParams({ near_street: street, flat_type: flatType });
+    const [hdb, priv] = await Promise.all(['/api/area-overview', '/api/private/district-overview'].map(async path => {
+      const resp = await fetch(`${this.baseUrl}${path}?${params}`);
+      if (resp.status === 404) return null;
+      if (!resp.ok) throw new Error('Failed to get street overview');
+      return resp.json();
+    }));
+    return hdb && priv ? { hdb, priv } : null;
+  },
+
+  async searchStreets(query, limit = 4) {
+    const resp = await fetch(`${this.baseUrl}/api/streets?${new URLSearchParams({ q: query, limit: String(limit) })}`);
+    if (!resp.ok) throw new Error('Failed to search streets');
+    return resp.json();
+  },
+
   // Private property endpoints
   async searchPrivateProjects(query, limit = 10) {
     const params = new URLSearchParams({ q: query, limit: String(limit) });

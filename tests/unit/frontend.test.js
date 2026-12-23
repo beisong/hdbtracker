@@ -692,6 +692,7 @@ describe('App.fetchAcResults — stale response guard', () => {
   it('does not let a slower older query overwrite the dropdown for a newer one', async () => {
     const resolvers = {};
     ctx.API.searchPrivateProjects = (query) => new Promise(res => { resolvers[query] = res; });
+    ctx.API.searchStreets = () => Promise.resolve({ streets: [] });
     ctx.API.searchBtoProjects = () => Promise.resolve({ projects: [] });
     App._towns = [];
     App._districts = [];
@@ -856,6 +857,7 @@ describe('MRT station search', () => {
     App.renderAc = () => {};
     ctx.API.searchPrivateProjects = () => Promise.resolve({ projects: [] });
     ctx.API.searchBtoProjects = () => Promise.resolve({ projects: [] });
+    ctx.API.searchStreets = () => Promise.resolve({ streets: [] });
   });
   afterEach(() => {
     MrtNearest.stations = saved.stations;
@@ -986,5 +988,87 @@ describe('MRT station search', () => {
     }
     expect(opened).toEqual(['Bishan']);
     expect(resolved).toEqual(['Bishan', 'NS17', 'Atlantis MRT']);
+  });
+});
+
+// ─── Street search ────────────────────────────────────────────────────────
+describe('street search', () => {
+  const input = { value: '', disabled: false, classList: { add() {}, remove() {}, contains: () => false } };
+  let saved, opened, projects;
+  beforeEach(() => {
+    saved = {
+      app: Object.fromEntries(['_towns', '_districts', '_acItems', 'renderAc', 'hideAc', 'showAlert', '_showStreet', '_showPrivateProject', 'renderResults', 'renderDistrictResults', 'renderPrivateSummary', '_mergePrivateSales', 'lastResolvedData'].map(k => [k, App[k]])),
+      api: { ...ctx.API }, get: ctx.document.getElementById, stations: MrtNearest.stations,
+    };
+    opened = [];
+    projects = [];
+    MrtNearest.stations = [];
+    App._towns = [];
+    App._districts = [];
+    App.renderAc = App.hideAc = App.showAlert = () => {};
+    App._showStreet = async s => { opened.push(`street:${s}`); return true; };
+    App._showPrivateProject = d => opened.push(`project:${d.name}`);
+    ctx.document.getElementById = () => input;
+    ctx.API.resolve = async () => ({ resolved: false });
+    ctx.API.searchPrivateProjects = async () => ({ projects });
+    ctx.API.getPrivateProjectOverview = async name => ({ found: true, name });
+    ctx.API.searchBtoProjects = async () => ({ projects: [] });
+    ctx.API.searchStreets = async q => ({ streets: [{ name: 'Pine Grove', slug: 'pine-grove', exact: /^pine grove$/i.test(q) }] });
+  });
+  afterEach(() => {
+    Object.assign(App, saved.app);
+    Object.assign(ctx.API, saved.api);
+    ctx.document.getElementById = saved.get;
+    MrtNearest.stations = saved.stations;
+  });
+  const typed = async value => { opened.length = 0; input.value = value; await App.search(); return [...opened]; };
+
+  it('Enter: same-named condo first, then the exact street, then a partly matching condo', async () => {
+    projects = [{ project: 'PINE GROVE' }];
+    expect(await typed('Pine Grove')).toEqual(['project:PINE GROVE']);
+    projects = [{ project: 'PINE GROVE PARK' }];
+    expect(await typed('Pine Grove')).toEqual(['street:pine-grove']);
+    projects = [];
+    expect(await typed('Pine Grove')).toEqual(['street:pine-grove']);
+    expect(await typed('Pine')).toEqual([]);
+  });
+
+  it('a failed street lookup does not break the project search', async () => {
+    projects = [{ project: 'PINE GROVE PARK' }];
+    ctx.API.searchStreets = async () => { throw new Error('down'); };
+    expect(await typed('Pine Grove')).toEqual(['project:PINE GROVE PARK']);
+  });
+
+  it('the suggestion opens the street even when a condo has the same name', async () => {
+    projects = [{ project: 'PINE GROVE', district: '21' }];
+    await App.fetchAcResults('pine grove');
+    expect(App._acItems.map(i => i.type)).toEqual(['project', 'street']);
+    await App.selectAc(1);
+    expect(opened).toEqual(['street:pine-grove']);
+  });
+
+  it('/street/<slug> opens the street', async () => {
+    try {
+      ctx.location.pathname = '/street/pine-grove';
+      await App.handleUrlRoute();
+    } finally { ctx.location.pathname = '/'; }
+    expect(opened).toEqual(['street:pine-grove']);
+  });
+
+  it('lists older sales whichever layout the page uses', () => {
+    const calls = [];
+    App.lastResolvedData = { isStreet: true };
+    App.renderResults = d => calls.push(['hdb', d.has_private_sales]);
+    App.renderDistrictResults = d => calls.push(['private', d.recent_transactions.length]);
+    App.renderPrivateSummary = () => calls.push(['panel']);
+    App._mergePrivateSales = d => calls.push(['merge', d.recent_transactions.length]);
+    const run = (popular, found) => {
+      calls.length = 0;
+      App._renderArea({ town_summary: { most_popular_type: popular }, recent_transactions: [1, 2] }, { found, recent_transactions: [3] });
+      return [...calls];
+    };
+    expect(run('4 ROOM', true)).toEqual([['hdb', true], ['panel']]);
+    expect(run(null, true)).toEqual([['private', 3]]);
+    expect(run(null, false)).toEqual([['hdb', true], ['merge', 1]]);
   });
 });

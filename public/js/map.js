@@ -270,6 +270,13 @@ const TransactionMap = {
 
     const bounds = [];
 
+    // Street search: the street itself, drawn first so sales markers sit on top of it
+    if (resolvedData?.lines?.length) {
+      L.polyline(resolvedData.lines, { color: '#ef4444', weight: 7, opacity: 0.55 })
+        .bindTooltip(resolvedData.name, { sticky: true }).addTo(this.map);
+      bounds.push(...resolvedData.lines.flat());
+    }
+
     // Calculate per-type+lease-tier median $/sqft for value-based coloring
     const tierPsf = {};
     const typePsf = {};

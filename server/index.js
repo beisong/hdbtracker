@@ -3,6 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { streetKey, streetSlug, distanceToLines, samplePoints } = require('./streets');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -48,6 +49,15 @@ try {
 } catch (err) {
   console.warn(`⚠️  BTO block map not loaded (${BTO_BLOCKS_PATH}): ${err.message}`);
 }
+// Street lines for the street search (scripts/fetch-streets.js, from OpenStreetMap): key → { name, lines }.
+// In-memory too: an API deploy refreshes them.
+const STREETS_PATH = process.env.STREETS_PATH || path.join(__dirname, 'data', 'streets.json');
+const STREET_LINES = new Map();
+try {
+  for (const [name, lines] of Object.entries(require(STREETS_PATH).streets)) STREET_LINES.set(streetKey(name), { name, lines });
+} catch (err) {
+  console.warn(`⚠️  Street lines not loaded (${STREETS_PATH}): ${err.message}`);
+}
 // HDB's 99-year lease starts before key collection, so a flat past its 5-year MOP
 // has under ~95 years left — the gate for treating a BTO project as resellable.
 const BTO_MOP_REMAINING_LEASE = 95;
@@ -55,7 +65,8 @@ const BTO_MOP_REMAINING_LEASE = 95;
 // URA placeholder names that cover hundreds of unrelated streets island-wide (keep in sync with
 // GENERIC_PROJECT_NAMES in download_ura_data.py and App.GENERIC_PRIVATE_PROJECTS in app.js).
 // Their sales still count in area stats; they're only kept out of project lists, search and slugs.
-const GENERIC_PRIVATE_PROJECTS = ['LANDED HOUSING DEVELOPMENT', 'RESIDENTIAL APARTMENTS'];
+const LANDED_PROJECT = 'LANDED HOUSING DEVELOPMENT';
+const GENERIC_PRIVATE_PROJECTS = [LANDED_PROJECT, 'RESIDENTIAL APARTMENTS'];
 const NOT_GENERIC_PROJECT = `project NOT IN (${GENERIC_PRIVATE_PROJECTS.map(p => `'${p}'`).join(', ')})`;
 // Size group of a private unit: same cut-offs as the room buttons (ROOM_GROUPS in app.js) and
 // estimateBedrooms(); landed is always '5 ROOM'. Null floor area → null (no card label).
@@ -910,17 +921,89 @@ function findNearbyPrivateProjects(lat, lng) {
     .filter(p => haversineM(lat, lng, p.latitude, p.longitude) <= AREA_RADIUS_M);
 }
 
+// Street search: distance to the nearest point of the street's line, not to its middle
+const STREET_RADIUS_M = 300;
+
+/** Our own addresses and every searchable street, built on first use (the DB only changes with a restart) */
+let streetIndexCache = null;
+function streetIndex() {
+  if (streetIndexCache) return streetIndexCache;
+  const blocks = db.prepare('SELECT block, street_name, lat, lng FROM hdb_block_coords').all();
+  const projects = db.prepare('SELECT project, street_name, latitude, longitude FROM project_coords WHERE latitude IS NOT NULL AND longitude IS NOT NULL').all();
+  const streets = new Map(STREET_LINES);
+  const addPoint = (row, lat, lng) => {
+    row.key = streetKey(row.street_name);
+    if (!row.key || STREET_LINES.has(row.key)) return;
+    // No line for this street: measure from its own addresses instead
+    if (!streets.has(row.key)) streets.set(row.key, { name: titleCase(row.key), lines: [], noLine: true });
+    streets.get(row.key).lines.push([[lat, lng]]);
+  };
+  for (const b of blocks) addPoint(b, b.lat, b.lng);
+  for (const p of projects) addPoint(p, p.latitude, p.longitude);
+  return (streetIndexCache = { blocks, projects, streets });
+}
+
+/**
+ * Everything within STREET_RADIUS_M of a street (any spelling or slug), or null for an unknown street.
+ * Addresses on the street itself always count. An unnamed landed sale has no house number, only its
+ * street, so it counts when at least half of that street is in range.
+ */
+function findNearStreet(name) {
+  const { blocks, projects, streets } = streetIndex();
+  const key = streetKey(name);
+  const street = streets.get(key);
+  if (!street) return null;
+  const distance = distanceToLines(street.lines, STREET_RADIUS_M);
+  const near = (lat, lng) => distance(lat, lng) <= STREET_RADIUS_M;
+  return {
+    street: { name: street.name, slug: streetSlug(key), lines: street.noLine ? [] : street.lines },
+    blocks: blocks.filter(b => b.key === key || near(b.lat, b.lng)),
+    projects: projects.filter(p => {
+      if (p.key === key) return true;
+      if (p.project !== LANDED_PROJECT) return near(p.latitude, p.longitude);
+      const points = samplePoints(streets.get(p.key)?.lines ?? [[[p.latitude, p.longitude]]]);
+      return points.filter(([lat, lng]) => near(lat, lng)).length >= points.length / 2;
+    }),
+  };
+}
+
+/** GET /api/streets?q= — street name suggestions; `exact` marks the street the query names in full */
+app.get('/api/streets', (req, res) => {
+  try {
+    const { q, limit } = req.query;
+    if (typeof q !== 'string' || q.trim().length < 3) return res.json({ streets: [] });
+    if (q.length > 200) return res.status(400).json({ error: 'Query too long' });
+    const key = streetKey(q);
+    if (!key) return res.json({ streets: [] });
+    const rank = k => (k === key ? 0 : k.startsWith(key) ? 1 : k.includes(` ${key}`) ? 2 : 3);
+    const streets = [...streetIndex().streets]
+      .map(([k, s]) => ({ k, name: s.name, rank: rank(k) }))
+      .filter(s => s.rank < 3)
+      .sort((a, b) => a.rank - b.rank || a.k.localeCompare(b.k, 'en', { numeric: true }))
+      .slice(0, Math.min(Math.max(parseInt(limit) || 4, 1), 20))
+      .map(s => ({ name: s.name, slug: streetSlug(s.k), exact: s.rank === 0 }));
+    res.json({ streets });
+  } catch (err) {
+    console.error('Error in /api/streets:', err);
+    res.status(500).json({ error: 'Failed to search streets' });
+  }
+});
+
 /**
  * GET /api/area-overview — Main endpoint for area market overview
  * ?town=            whole town; add lat/lng (500m) or street to narrow it
  * ?lat=&lng=        no town: every HDB sale within AREA_RADIUS_M, across town boundaries
+ * ?near_street=     every HDB sale within STREET_RADIUS_M of a street (name or slug)
  */
 app.get('/api/area-overview', (req, res) => {
   try {
-    const { town, flat_type, street, lat, lng } = req.query;
-    const isArea = !town && !!lat && !!lng;
+    const { town, flat_type, street, lat, lng, near_street } = req.query;
+    if (near_street && (typeof near_street !== 'string' || near_street.length > 200)) return res.status(400).json({ error: 'Invalid near_street' });
+    const nearStreet = !town && near_street ? findNearStreet(near_street) : null;
+    if (!town && near_street && !nearStreet) return res.status(404).json({ error: 'Street not found' });
+    const isArea = !town && (!!nearStreet || (!!lat && !!lng));
     if (!town && !isArea) return res.status(400).json({ error: 'Missing town parameter' });
-    if (isArea && !isSgCoord(parseFloat(lat), parseFloat(lng))) {
+    if (isArea && !nearStreet && !isSgCoord(parseFloat(lat), parseFloat(lng))) {
       return res.status(400).json({ error: 'Invalid coordinates — must be within Singapore' });
     }
     if (town && town.length > 100) return res.status(400).json({ error: 'town parameter too long' });
@@ -948,10 +1031,10 @@ app.get('/api/area-overview', (req, res) => {
     let coordByKey = null; // block|street → { lat, lng } for marker coords (distance path)
 
     if (isArea) {
-      const blocks = findNearbyHdbBlocks(parseFloat(lat), parseFloat(lng), AREA_RADIUS_M);
+      const blocks = nearStreet ? nearStreet.blocks : findNearbyHdbBlocks(parseFloat(lat), parseFloat(lng), AREA_RADIUS_M);
       scopeClause = ROWID_CLAUSE;
       scopeParam = hdbRowidsForBlocks(blocks); // no blocks → '[]' → no rows, never a whole town
-      streetNames = [...new Set(blocks.map(b => b.street_name))];
+      if (scopeParam !== '[]') streetNames = [...new Set(blocks.map(b => b.street_name))];
       coordByKey = {};
       for (const b of blocks) coordByKey[`${b.block}|${b.street_name}`] = { lat: b.lat, lng: b.lng };
     } else if (lat && lng) {
@@ -1193,7 +1276,7 @@ app.get('/api/area-overview', (req, res) => {
 
     res.json({
       town: townUpper,
-      ...(isArea ? { radius_m: AREA_RADIUS_M } : {}),
+      ...(nearStreet ? { radius_m: STREET_RADIUS_M, near_street: nearStreet.street } : isArea ? { radius_m: AREA_RADIUS_M } : {}),
       flat_type: flatTypeList.length > 0 ? flatTypeList.join(',') : 'ALL',
       street_filtered: streetNames.length > 0,
       street_names: streetNames,
@@ -1566,15 +1649,44 @@ app.get('/api/private/district-summary', (req, res) => {
 });
 
 /**
+ * Latest 3 sales of every project in a rowid list, so each one near a street is listed however old
+ * its last sale. Unnamed landed homes share one name per street: all their sales since `since` count too.
+ * flatType: the room buttons' real flat types, matched to private units by size.
+ */
+function latestSalesPerProject(rowids, since, flatType) {
+  const groups = flatType && flatType !== 'ALL'
+    ? [...new Set(String(flatType).toUpperCase().split(',').map(t => FLAT_TO_GROUP[t.trim()]).filter(Boolean))] : null;
+  return db.prepare(`
+    SELECT month, project, street_name, property_type, floor_area_sqm, resale_price, price_per_sqm,
+           tenure, remaining_lease_years, storey_range
+    FROM (
+      SELECT month, project, street_name, flat_type as property_type, floor_area_sqm, resale_price, price_per_sqm,
+             flat_model as tenure, remaining_lease_years, storey_range,
+             ROW_NUMBER() OVER (PARTITION BY project, street_name ORDER BY month DESC, resale_price DESC) AS rn
+      FROM transactions
+      WHERE ${ROWID_CLAUSE} AND resale_price IS NOT NULL
+        ${groups ? `AND ${PRIVATE_SIZE_GROUP} IN (SELECT value FROM json_each(?))` : ''}
+    )
+    WHERE rn <= 3 OR (project = ? AND month >= ?)
+    ORDER BY month DESC, resale_price DESC
+    LIMIT 1500
+  `).all(...[rowids, ...(groups ? [JSON.stringify(groups)] : []), LANDED_PROJECT, since]);
+}
+
+/**
  * GET /api/private/district-overview — Full overview for a district search
  * Returns private property data + HDB town data for the district
  * Query: ?district=16
  *    or  ?lat=&lng= — private sales within AREA_RADIUS_M of a point (no HDB data)
+ *    or  ?near_street= — private sales within STREET_RADIUS_M of a street; flat_type filters the sales list
  */
 app.get('/api/private/district-overview', (req, res) => {
   try {
-    const { district, lat, lng } = req.query;
-    const isArea = !district && !!lat && !!lng;
+    const { district, lat, lng, near_street, flat_type } = req.query;
+    if (near_street && (typeof near_street !== 'string' || near_street.length > 200)) return res.status(400).json({ error: 'Invalid near_street' });
+    const nearStreet = !district && near_street ? findNearStreet(near_street) : null;
+    if (!district && near_street && !nearStreet) return res.status(404).json({ error: 'Street not found' });
+    const isArea = !district && (!!nearStreet || (!!lat && !!lng));
     if (!district && !isArea) return res.status(400).json({ error: 'Missing district parameter' });
     if (district && !/^\d{1,2}$/.test(district)) return res.status(400).json({ error: 'district must be a 1 or 2 digit number' });
 
@@ -1585,10 +1697,10 @@ app.get('/api/private/district-overview', (req, res) => {
     if (isArea) {
       const latF = parseFloat(lat);
       const lngF = parseFloat(lng);
-      if (!isSgCoord(latF, lngF)) {
+      if (!nearStreet && !isSgCoord(latF, lngF)) {
         return res.status(400).json({ error: 'Invalid coordinates — must be within Singapore' });
       }
-      areaProjects = findNearbyPrivateProjects(latF, lngF);
+      areaProjects = nearStreet ? nearStreet.projects : findNearbyPrivateProjects(latF, lngF);
       const forProject = db.prepare(`
         SELECT rowid AS id FROM transactions
         WHERE project = ? AND street_name = ? AND dataset_source = 'URA_PRIVATE'
@@ -1614,8 +1726,13 @@ app.get('/api/private/district-overview', (req, res) => {
         AND month >= ?
     `).get(scopeParam, monthsAgo12);
 
+    // A street page also lists places whose last sale is older than 12 months
+    const streetSales = nearStreet ? latestSalesPerProject(scopeParam, monthsAgo12, flat_type) : [];
     if (!privateSummary || privateSummary.total_transactions === 0) {
-      return res.json({ found: false, district: districtCode });
+      return res.json({
+        found: false, district: districtCode,
+        ...(nearStreet ? { recent_transactions: streetSales, project_coords: areaProjects } : {}),
+      });
     }
 
     // Top projects
@@ -1714,7 +1831,7 @@ app.get('/api/private/district-overview', (req, res) => {
     }
 
     // Recent transactions
-    const recentTransactions = db.prepare(`
+    const recentTransactions = nearStreet ? streetSales : db.prepare(`
       SELECT
         month, project, street_name, flat_type as property_type, floor_area_sqm,
         resale_price, price_per_sqm, flat_model as tenure,
@@ -2983,6 +3100,16 @@ app.get('/api/seo/metadata', (req, res) => {
       meta.title = `Property Prices Near ${station} MRT — HDB & Condo Sales Within 800m | WorthIt`;
       meta.description = `HDB resale and private property sales within 800m of ${station} MRT station, with median prices and price trends.`;
       meta.canonical = `${SEO_BASE_URL}/mrt/${words.toLowerCase().replace(/ /g, '-')}`;
+      meta.og_title = meta.title;
+      meta.og_description = meta.description;
+      meta.og_url = meta.canonical;
+      meta.robots = 'noindex, follow'; // shareable, not a search landing page
+    } else if (route.startsWith('/street/')) {
+      const words = route.replace('/street/', '').replace(/[^a-z0-9]+/gi, ' ').trim();
+      const street = titleCase(words.toUpperCase());
+      meta.title = `Property Prices Near ${street} — HDB, Condo & Landed Sales Within 300m | WorthIt`;
+      meta.description = `HDB resale, condo and landed sales within 300m of ${street}, with median prices and price trends.`;
+      meta.canonical = `${SEO_BASE_URL}/street/${words.toLowerCase().replace(/ /g, '-')}`;
       meta.og_title = meta.title;
       meta.og_description = meta.description;
       meta.og_url = meta.canonical;

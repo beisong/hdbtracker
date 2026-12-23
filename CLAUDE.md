@@ -45,7 +45,7 @@ npm run deploy:frontend # Deploy frontend only (npm test, bump ?v=N, wrangler vi
 ```
 
 ```bash
-npm test                # Run unit + integration tests (413 tests, Vitest + supertest)
+npm test                # Run unit + integration tests (433 tests, Vitest + supertest)
 python3 -m pytest tests/python -q  # Python data-script tests (141; needs pip install pytest pyproj)
 npm run test:smoke      # Smoke tests against live worthit-api.fly.dev (19 tests)
 npm run test:smoke-local # Smoke tests against localhost:3000
@@ -96,7 +96,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **IndexNow** (`scripts/indexnow-ping.js`, chained onto `deploy` / `deploy:frontend`): after each frontend deploy, every sitemap URL is submitted to IndexNow (Bing, Yandex, DuckDuckGo, Naver, Seznam). **`public/a464a4c238872496dcaa8d33718f8e13.txt` must never be deleted** — IndexNow re-validates that key file on every submission and returns `403 SiteVerificationNotCompleted` without it. The script is deliberately non-fatal (logs a warning, exits 0) so a search-engine outage can't block a deploy. Cloudflare's own Crawler Hints toggle (Caching → Configuration) pings IndexNow independently with a separate Cloudflare-managed key; the two don't conflict.
 
-**URL routing**: `history.pushState()` SPA navigation with routes `/hdb/<town-slug>`, `/hdb/<town-slug>/<flat-type>`, `/postal/<code>`, `/district/<code>`, `/private/<project-slug>`, `/bto`, `/bto/<project-slug>`, `/check/<postal>?price=`, `/mrt/<station-slug>`, `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`. `popstate` listener handles back/forward. GA4 `page_view` events fire on each route change.
+**URL routing**: `history.pushState()` SPA navigation with routes `/hdb/<town-slug>`, `/hdb/<town-slug>/<flat-type>`, `/postal/<code>`, `/district/<code>`, `/private/<project-slug>`, `/bto`, `/bto/<project-slug>`, `/check/<postal>?price=`, `/mrt/<station-slug>`, `/street/<street-slug>`, `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`. `popstate` listener handles back/forward. GA4 `page_view` events fire on each route change.
 
 **Units**: DB stores sqm/psm. All display values are converted to sqft/psf via `sqmToSqft()` / `psmToPsf()` helpers in `app.js` (factor: 1 sqm = 10.7639 sqft). DB schema and server SQL are unchanged.
 
@@ -116,6 +116,8 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **MRT station search** (`/mrt/<station-slug>`, noindex, not in the sitemap): "Tampines MRT" (typed or picked from autocomplete) shows HDB + private sales within a fixed 800m straight line; a bare name still opens the town/project, station codes are not searchable, LRT-only stops are left out (`MrtNearest.mrtStations()`). The browser sends the station's coordinates, so the API never needs the station file. `/api/area-overview?lat=&lng=` **without `town`** and `/api/private/district-overview?lat=&lng=` select matching rowids once and reuse them (`ROWID_CLAUSE`), cross town boundaries and never fall back to a whole town. `App._showMrtStation()` reuses `renderResults()` + `renderPrivateSummary()`, or `renderDistrictResults()` when no HDB flat within 800m sold in the last 12 months. Station coordinates are LTA exit midpoints (data.gov.sg "LTA MRT Station Exit"). Stations not yet open carry `"opens":"YYYY-MM-DD"` in `mrt_stations.json` and stay hidden everywhere until that date.
 
+**Street search** (`/street/<street-slug>`, noindex, not in the sitemap): everything within 300m of the nearest point of a street's *line*, never its midpoint. Lines live in `server/data/streets.json` (OpenStreetMap; rebuild by hand every few months with `node scripts/fetch-streets.js`, then deploy the API); a street without a line is measured from its own addresses. `streetKey()` in `server/streets.js` is the one spelling rule for HDB, URA, OSM and typed names. `?near_street=` on `/api/area-overview` and `/api/private/district-overview` uses `findNearStreet()`: addresses on the street always count, and `LANDED HOUSING DEVELOPMENT` (no house numbers) counts when at least half of its street is in range. Lists show the latest 3 sales per block/condo of any age (`latestSalesPerProject()`); medians and trends stay 12-month/5-year. 62 projects share a street's name: Enter opens the project, the suggestion opens the street via `App.search({ street: slug })`, so never re-run a street page from the input text.
+
 **Startup resilience**: if `/api/status` or `/api/towns` fails at init, the SPA shows a retryable notice instead of a full-screen error; deep links that need the town list wait on `App._townsReady`.
 
 **Feedback limits** (`POST /api/feedback`): message ≤4000 chars, honeypot `website` field, 5 per IP per hour (keyed on first `X-Forwarded-For`, forgeable on the Fly host directly) and a global cap of 200 rows per rolling 24h — the real bound on disk use.
@@ -132,7 +134,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **UI style guide**: `design.md` (repo root) defines the design tokens, component classes, dark-mode and mobile rules — read it before adding or restyling any UI.
 
-**Testing**: 413 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 141 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
+**Testing**: 433 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 141 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
 
 **WAL checkpoint**: always run `PRAGMA wal_checkpoint(TRUNCATE)` on the SQLite DB before uploading to Fly.io. Otherwise data still in the WAL file is silently lost.
 

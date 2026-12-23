@@ -21,11 +21,12 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Condo/other non-HDB postal codes don't resolve (since late 2026)**: OneMap search now returns 401
-  without a token. HDB codes use our own data (`resolveHdbPostalCode()`). The rest, and
-  `fetch_bto_blocks.py`, need a OneMap login that renews its token (3-day life); the `.env`
-  `ONEMAP_TOKEN` is unused and expired.
-- **Open bugs**: map deal-score colouring groups freehold with <75y leases (`map.js`
+- **Open bugs**:
+  - **Next to fix: condo and other non-HDB postal codes say "Postal code not found".** OneMap search
+    returns 401 without a token (since late 2026). Needs a OneMap account login stored on the server (Fly
+    secrets) that renews its 3-day token; the `.env` `ONEMAP_TOKEN` is unused and expired.
+    `fetch_bto_blocks.py` has the same problem. HDB codes are fine (`resolveHdbPostalCode()`, own data).
+  - Others: map deal-score colouring groups freehold with <75y leases (`map.js`
   `getLeaseTier(... || 0)`); `api.js` defines `getSeoMetadata` twice, so `head=1` is never sent
   (harmless, larger download); unexplained identical repeated URA resale rows (same
   street/month/area/price).
@@ -39,6 +40,8 @@
 
 ## Recent Changes (all deployed; live frontend `v=40`)
 
+- **2026-12-24 (built, not committed or deployed)**: street search (`/street/<name>`, 300m from the street's line). Deploy
+  the API before the frontend. Overpass lines: re-run `node scripts/fetch-streets.js` every few months.
 - **2026-12-22 (v=40)**: MRT station search (`/mrt/<station>`, 800m); MRT station data corrected from LTA;
   HDB postal codes from our own data; click an HDB price to check it; one map marker per searched block.
 - **2026-12-22 (docs only)**: prompt audit fixes to `CLAUDE.md` and the `seed-bto-launch` skill;

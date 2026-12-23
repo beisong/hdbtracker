@@ -13,6 +13,7 @@ export default defineConfig({
     env: {
       DB_PATH: FIXTURE_DB_PATH,
       FEEDBACK_DB_PATH: FEEDBACK_TEST_DB_PATH,
+      STREETS_PATH: fileURLToPath(new URL('./tests/fixtures/streets.json', import.meta.url)),
       BTO_BLOCKS_PATH: fileURLToPath(new URL('./tests/fixtures/bto_project_blocks.json', import.meta.url)),
     },
     pool: 'forks',

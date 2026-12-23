@@ -304,3 +304,28 @@ describe('generic project names are not treated as projects', () => {
     expect(res.body.content_html || '').not.toContain('/private/landed-housing-development');
   });
 });
+
+describe('Condo / Apartment price cards', () => {
+  it('averages all sales of both labels, splits new from resale, and keeps other types apart', async () => {
+    const { body } = await request.get('/api/private/district-overview?district=11');
+    const types = body.prices_by_type.map(p => p.property_type);
+    expect(types).not.toContain('CONDOMINIUM');
+    expect(types).not.toContain('APARTMENT');
+    // 2 RM: six SKY HABITAT apartments, the first two sold new
+    const small = body.prices_by_type.find(p => p.size_group === '2 ROOM');
+    expect(small).toMatchObject({ property_type: 'CONDO / APARTMENT', count: 6, avg_price: 925000, new_avg_psm: 15083, resale_avg_psm: 15583 });
+    // D25: 1 new apartment at 20,000 and 2 resale condos at 10,000 and 11,000 — averaging the two averages would give 15,250
+    const mixed = (await request.get('/api/private/district-overview?district=25')).body.prices_by_type;
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]).toMatchObject({ count: 3, avg_psm: 13667, new_avg_psm: 20000, resale_avg_psm: 10500 });
+    const landed = (await request.get('/api/private/district-overview?district=16')).body.prices_by_type;
+    expect(landed.map(p => p.property_type)).toEqual(['TERRACE']);
+  });
+
+  it("keeps URA's label on each sale and on project pages", async () => {
+    const district = (await request.get('/api/private/district-overview?district=11')).body;
+    expect(new Set(district.recent_transactions.filter(t => t.project).map(t => t.property_type))).toEqual(new Set(['APARTMENT', 'CONDOMINIUM']));
+    const project = (await request.get('/api/private/project-overview?project=THE CANOPY')).body;
+    expect(project.prices_by_type.map(p => p.property_type)).toEqual(['CONDOMINIUM']);
+  });
+});

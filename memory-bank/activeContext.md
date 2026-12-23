@@ -40,6 +40,8 @@
 
 ## Recent Changes (all deployed; live frontend `v=40`)
 
+- **2026-12-24 (v=43)**: Condominium + Apartment shown as one "Condo / Apartment" type;
+  district cards split new sales from resales.
 - **2026-12-24 (v=42)**: street search (`/street/<name>`, 300m from the street's line). Re-run
   `node scripts/fetch-streets.js` every few months.
 - **Deploy trap (seen 2026-12-24)**: a request during the Pages rollout can cache an old JS file under the new `?v=N` for

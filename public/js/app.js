@@ -554,6 +554,31 @@ const App = {
       ? this.estimateBedrooms(item.avg_area, item.property_type) : byGroup[item.size_group];
   },
 
+  /**
+   * Name shown for a property type. Condominium and Apartment read as one kind: URA's split is a planning
+   * one (Normanton Park is an "Apartment"). Rows keep URA's own label in flat_type.
+   */
+  displayType(type, short = false) {
+    if (['CONDOMINIUM', 'APARTMENT', 'CONDO / APARTMENT'].includes(type)) return short ? 'Condo/Apt' : 'Condo / Apartment';
+    return type === 'EXECUTIVE CONDOMINIUM' ? (short ? 'EC' : 'Executive Condo (EC)') : type;
+  },
+
+  /** One card per private property type × size group (district, MRT, street and project pages) */
+  _renderPrivateTypeCards(container, items) {
+    container.innerHTML = items.map(item => {
+      const isCondo = item.property_type === 'CONDO / APARTMENT'; // both labels together: never on a project page
+      const psf = psm => `$${this.formatNumber(this.psmToPsf(psm))}`;
+      return `
+      <div class="bg-gray-100 dark:bg-dark-700 rounded-xl border border-purple-500/10 p-3 hover:border-purple-500/30 transition-colors cursor-default">
+        <div class="text-xs text-purple-500 dark:text-purple-300 mb-1">${this.displayType(item.property_type)} <span class="text-purple-400/60 dark:text-purple-300/60">~${this.privateSizeLabel(item)}</span></div>
+        <div class="text-base font-bold">$${this.formatNumber(item.avg_price)}</div>
+        <div class="text-xs text-gray-400 mt-0.5">${psf(item.avg_psm)}/sqft • ${this.sqmToSqft(item.avg_area)} sqft</div>
+        ${isCondo && item.new_avg_psm && item.resale_avg_psm ? `<div class="text-xs text-gray-400 mt-0.5">New ${psf(item.new_avg_psm)}/sqft<br>Resale ${psf(item.resale_avg_psm)}/sqft</div>` : ''}
+        <div class="text-xs text-gray-600 dark:text-gray-500 mt-1">${item.count} sales</div>
+      </div>`;
+    }).join('');
+  },
+
   /** Group of a transaction row: HDB by real flat type, anything else treated as private */
   roomGroupOfTx(tx) {
     return this.roomGroupOfHdb(tx.flat_type) || this.roomGroupOfPrivate(tx.floor_area_sqm, tx.flat_type);
@@ -1228,18 +1253,7 @@ const App = {
     // Price by property type cards
     const container = document.getElementById('price-type-cards');
     container.innerHTML = '';
-    data.prices_by_type.forEach(item => {
-      const card = document.createElement('div');
-      card.className = 'bg-gray-100 dark:bg-dark-700 rounded-xl border border-purple-500/10 p-3 hover:border-purple-500/30 transition-colors cursor-default';
-      const bedEst = this.privateSizeLabel(item);
-      card.innerHTML = `
-        <div class="text-xs text-purple-500 dark:text-purple-300 mb-1">${item.property_type} <span class="text-purple-400/60 dark:text-purple-300/60">~${bedEst}</span></div>
-        <div class="text-base font-bold">$${this.formatNumber(item.avg_price)}</div>
-        <div class="text-xs text-gray-400 mt-0.5">$${this.formatNumber(this.psmToPsf(item.avg_psm))}/sqft • ${this.sqmToSqft(item.avg_area)} sqft</div>
-        <div class="text-xs text-gray-600 dark:text-gray-500 mt-1">${item.count} sales</div>
-      `;
-      container.appendChild(card);
-    });
+    this._renderPrivateTypeCards(container, data.prices_by_type);
 
     // Percentiles
     const pp = data.price_percentiles;
@@ -1337,7 +1351,7 @@ const App = {
     const currentVal = select.value;
     // Keep "All Types" option, remove others
     while (select.options.length > 1) select.remove(1);
-    const types = [...new Set(transactions.map(tx => tx.flat_type))].sort();
+    const types = [...new Set(transactions.map(tx => this.displayType(tx.flat_type)))].sort();
     types.forEach(type => {
       const opt = document.createElement('option');
       opt.value = type;
@@ -1359,14 +1373,14 @@ const App = {
     // Text search: match block, street_name, flat_model
     if (searchTerm) {
       filtered = filtered.filter(tx => {
-        const haystack = `${tx.block} ${tx.street_name} ${tx.flat_model} ${tx.flat_type} ${tx.storey_range}`.toUpperCase();
+        const haystack = `${tx.block} ${tx.street_name} ${tx.flat_model} ${tx.flat_type} ${this.displayType(tx.flat_type)} ${tx.storey_range}`.toUpperCase();
         return haystack.includes(searchTerm);
       });
     }
 
     // Type filter
     if (typeFilter) {
-      filtered = filtered.filter(tx => tx.flat_type === typeFilter);
+      filtered = filtered.filter(tx => this.displayType(tx.flat_type) === typeFilter);
     }
 
     // Room buttons — HDB rows already match (the API filtered them); private rows are grouped by floor area
@@ -1500,7 +1514,7 @@ const App = {
         </td>
         <td class="py-2.5 pr-2 text-xs">
           ${tx.is_private ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs mr-1">🏢</span>' : ''}
-          <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}">${tx.flat_type}</span>
+          <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}" title="${this.displayType(tx.flat_type)}">${this.displayType(tx.flat_type, true)}</span>
           ${tx.is_freehold !== undefined ? `<span class="ml-1 text-purple-600 dark:text-purple-300 text-xs">~${this.estimateBedrooms(tx.floor_area_sqm, tx.flat_type)}</span>` : ''}
         </td>
         <td class="py-2.5 pr-2 text-right text-gray-400 text-xs">${tx.storey_range || '--'}</td>
@@ -1535,7 +1549,7 @@ const App = {
         </div>
         <div class="flex items-center gap-2 mt-2 text-xs text-gray-400 flex-wrap">
           ${tx.is_private ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs">🏢 Private</span>' : ''}
-          <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}">${tx.flat_type}</span>
+          <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}">${this.displayType(tx.flat_type)}</span>
           ${tx.is_freehold !== undefined ? `<span class="text-purple-600 dark:text-purple-300">~${this.estimateBedrooms(tx.floor_area_sqm, tx.flat_type)}</span>` : ''}
           <span>·</span>
           <span>${this.sqmToSqft(tx.floor_area_sqm)}sqft</span>
@@ -1862,6 +1876,10 @@ const App = {
     if (proj.market_segment) {
       subtitleParts.push(`${segmentLabels[proj.market_segment] || proj.market_segment} (${proj.market_segment})`);
     }
+    // The page says "Condo / Apartment"; URA's own label goes here
+    const uraType = { CONDOMINIUM: 'Condominium', APARTMENT: 'Apartment' };
+    const uraRow = (data.recent_transactions || []).find(tx => uraType[tx.property_type]);
+    if (uraRow) subtitleParts.push(`URA category: ${uraType[uraRow.property_type]}`);
     subtitleParts.push(`${proj.total_transactions.toLocaleString()} transactions`);
     subtitleParts.push(`Data as of ${this.formatMonth(proj.latest)}`);
     document.getElementById('town-subtitle').textContent = subtitleParts.join(' • ');
@@ -1886,18 +1904,7 @@ const App = {
     // Price by property type cards
     const container = document.getElementById('price-type-cards');
     container.innerHTML = '';
-    data.prices_by_type.forEach(item => {
-      const card = document.createElement('div');
-      card.className = 'bg-gray-100 dark:bg-dark-700 rounded-xl border border-purple-500/10 p-3 hover:border-purple-500/30 transition-colors cursor-default';
-      const bedEst = this.privateSizeLabel(item);
-      card.innerHTML = `
-        <div class="text-xs text-purple-500 dark:text-purple-300 mb-1">${item.property_type} <span class="text-purple-400/60 dark:text-purple-300/60">~${bedEst}</span></div>
-        <div class="text-base font-bold">$${this.formatNumber(item.avg_price)}</div>
-        <div class="text-xs text-gray-400 mt-0.5">$${this.formatNumber(this.psmToPsf(item.avg_psm))}/sqft • ${this.sqmToSqft(item.avg_area)} sqft</div>
-        <div class="text-xs text-gray-600 dark:text-gray-500 mt-1">${item.count} sales</div>
-      `;
-      container.appendChild(card);
-    });
+    this._renderPrivateTypeCards(container, data.prices_by_type);
 
     // Percentiles
     const pp = data.price_percentiles;

@@ -78,6 +78,10 @@ const PRIVATE_SIZE_GROUP = `CASE
   WHEN floor_area_sqm < 110 THEN '4 ROOM'
   ELSE '5 ROOM' END`;
 
+// Condominium and Apartment are one group on price cards: URA's split is a planning one and resale
+// prices barely differ (~2% within a district). Keep in sync with App.displayType().
+const PRIVATE_CARD_TYPE = `CASE WHEN flat_type IN ('CONDOMINIUM','APARTMENT') THEN 'CONDO / APARTMENT' ELSE flat_type END`;
+
 // Open database
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'db', 'resale.db');
 let db = null;
@@ -1755,18 +1759,22 @@ app.get('/api/private/district-overview', (req, res) => {
     `).all(scopeParam, monthsAgo12);
 
     // Prices by property type
+    // type_of_sale is URA's code: 1 = new sale by the developer, 2 = sub-sale, 3 = resale. New launches
+    // cost far more than resales, so each group also carries both averages (sub-sales count as resales).
     const pricesByType = db.prepare(`
       SELECT
-        flat_type as property_type,
+        ${PRIVATE_CARD_TYPE} as property_type,
         ${PRIVATE_SIZE_GROUP} as size_group,
         COUNT(*) as count,
         ROUND(AVG(resale_price)) as avg_price,
         ROUND(AVG(price_per_sqm)) as avg_psm,
-        ROUND(AVG(floor_area_sqm), 1) as avg_area
+        ROUND(AVG(floor_area_sqm), 1) as avg_area,
+        ROUND(AVG(CASE WHEN type_of_sale = '1' THEN price_per_sqm END)) as new_avg_psm,
+        ROUND(AVG(CASE WHEN type_of_sale != '1' THEN price_per_sqm END)) as resale_avg_psm
       FROM transactions
       WHERE dataset_source = 'URA_PRIVATE' AND ${scopeClause}
         AND resale_price IS NOT NULL AND month >= ?
-      GROUP BY flat_type, size_group ORDER BY avg_price
+      GROUP BY property_type, size_group ORDER BY avg_price
     `).all(scopeParam, monthsAgo12);
 
     // Price trend (last 60 months)

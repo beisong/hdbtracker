@@ -181,8 +181,8 @@ describe('TransactionMap.getLeaseTier', () => {
 
 // ─── TransactionMap.shortType ─────────────────────────────────────────────
 describe('TransactionMap.shortType', () => {
-  it('"CONDOMINIUM" → "Condo"', () => expect(TransactionMap.shortType('CONDOMINIUM')).toBe('Condo'));
-  it('"APARTMENT" → "Apt"', () => expect(TransactionMap.shortType('APARTMENT')).toBe('Apt'));
+  it('"CONDOMINIUM" → "Condo/Apt"', () => expect(TransactionMap.shortType('CONDOMINIUM')).toBe('Condo/Apt'));
+  it('"APARTMENT" → "Condo/Apt"', () => expect(TransactionMap.shortType('APARTMENT')).toBe('Condo/Apt'));
   it('"3 ROOM" → "3RM"', () => expect(TransactionMap.shortType('3 ROOM')).toBe('3RM'));
   it('"EXECUTIVE" → "Exec"', () => expect(TransactionMap.shortType('EXECUTIVE')).toBe('Exec'));
   it('"EXECUTIVE CONDOMINIUM" → "EC"', () => expect(TransactionMap.shortType('EXECUTIVE CONDOMINIUM')).toBe('EC'));
@@ -1070,5 +1070,50 @@ describe('street search', () => {
     expect(run('4 ROOM', true)).toEqual([['hdb', true], ['panel']]);
     expect(run(null, true)).toEqual([['private', 3]]);
     expect(run(null, false)).toEqual([['hdb', true], ['merge', 1]]);
+  });
+});
+
+// ─── Condo / Apartment as one type ────────────────────────────────────────
+describe('Condo / Apartment label', () => {
+  const cards = items => { const el = {}; App._renderPrivateTypeCards(el, items); return el.innerHTML; };
+  const item = o => ({ property_type: 'CONDO / APARTMENT', size_group: '4 ROOM', count: 3, avg_price: 1e6, avg_psm: 20000, avg_area: 95, new_avg_psm: 30000, resale_avg_psm: 15000, ...o });
+
+  it('merges only Condominium and Apartment', () => {
+    expect(['CONDOMINIUM', 'APARTMENT', 'EXECUTIVE CONDOMINIUM', 'TERRACE', '4 ROOM'].map(t => App.displayType(t)))
+      .toEqual(['Condo / Apartment', 'Condo / Apartment', 'Executive Condo (EC)', 'TERRACE', '4 ROOM']);
+  });
+
+  it('shows new and resale $/sqft only on a combined card that has both', () => {
+    expect(cards([item()])).toMatch(/New \$2,787\/sqft<br>Resale \$1,394\/sqft/);
+    expect(cards([item({ new_avg_psm: null })])).not.toContain('Resale $');
+    expect(cards([item({ property_type: 'EXECUTIVE CONDOMINIUM' })])).not.toContain('Resale $');
+  });
+
+  it('one filter option covers both labels; the search box still finds URA\'s own label', () => {
+    const els = Object.fromEntries(['tx-search', 'tx-filter-type', 'tx-filter-storey', 'tx-filter-lease', 'tx-sort'].map(id => [id, { value: '' }]));
+    const options = [{ value: '' }];
+    Object.assign(els['tx-filter-type'], { options, remove: i => options.splice(i, 1), appendChild: o => options.push(o) });
+    const saved = { get: ctx.document.getElementById, create: ctx.document.createElement, txs: App.allTransactions, render: App.renderTransactionsTable, size: new Set(App.selectedFlatTypes) };
+    let shown;
+    ctx.document.getElementById = id => els[id] || { textContent: '' };
+    ctx.document.createElement = () => ({});
+    App.renderTransactionsTable = rows => { shown = rows.map(r => r.flat_type); };
+    App.selectedFlatTypes.clear();
+    App.allTransactions = ['CONDOMINIUM', 'APARTMENT', 'EXECUTIVE CONDOMINIUM', 'TERRACE'].map(flat_type => ({ flat_type, month: '2025-01', resale_price: 1 }));
+    try {
+      App.populateTypeFilter(App.allTransactions);
+      expect(options.slice(1).map(o => o.value)).toEqual(['Condo / Apartment', 'Executive Condo (EC)', 'TERRACE']);
+      els['tx-filter-type'].value = 'Condo / Apartment';
+      App.applyTransactionFilters();
+      expect(shown).toEqual(['CONDOMINIUM', 'APARTMENT']);
+      els['tx-filter-type'].value = '';
+      els['tx-search'].value = 'condominium';
+      App.applyTransactionFilters();
+      expect(shown).toEqual(['CONDOMINIUM', 'EXECUTIVE CONDOMINIUM']);
+    } finally {
+      ctx.document.getElementById = saved.get; ctx.document.createElement = saved.create;
+      Object.assign(App, { allTransactions: saved.txs, renderTransactionsTable: saved.render });
+      saved.size.forEach(g => App.selectedFlatTypes.add(g));
+    }
   });
 });

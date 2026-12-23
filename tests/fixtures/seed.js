@@ -140,40 +140,46 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
 
   // Private SKY HABITAT — 8 rows, district 11
   const skyHabitat = [
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,900000,15000,'2024-06','URA_PRIVATE','SKY HABITAT','11','RCR','New Sale','Strata'],
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,910000,15166,'2024-09','URA_PRIVATE','SKY HABITAT','11','RCR','New Sale','Strata'],
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,920000,15333,'2024-11','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,930000,15500,'2025-01','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
-    [null,'CONDOMINIUM',null,'BISHAN ST 21',null,100,null,null,1200000,12000,'2025-01','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,940000,15666,'2025-03','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
-    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,950000,15833,'2025-05','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
-    [null,'CONDOMINIUM',null,'BISHAN ST 21',null,100,null,null,1220000,12200,'2025-05','URA_PRIVATE','SKY HABITAT','11','RCR','Resale','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,900000,15000,'2024-06','URA_PRIVATE','SKY HABITAT','11','RCR','1','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,910000,15166,'2024-09','URA_PRIVATE','SKY HABITAT','11','RCR','1','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,920000,15333,'2024-11','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,930000,15500,'2025-01','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'BISHAN ST 21',null,100,null,null,1200000,12000,'2025-01','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,940000,15666,'2025-03','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
+    [null,'APARTMENT',null,'BISHAN ST 21',null,60,null,null,950000,15833,'2025-05','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'BISHAN ST 21',null,100,null,null,1220000,12200,'2025-05','URA_PRIVATE','SKY HABITAT','11','RCR','3','Strata'],
   ];
 
   // Private THE CANOPY — 4 rows, district 11
   const theCanopy = [
-    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1100000,11000,'2024-09','URA_PRIVATE','THE CANOPY','11','RCR','New Sale','Strata'],
-    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1120000,11200,'2025-01','URA_PRIVATE','THE CANOPY','11','RCR','Resale','Strata'],
-    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1130000,11300,'2025-03','URA_PRIVATE','THE CANOPY','11','RCR','Resale','Strata'],
-    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1150000,11500,'2025-05','URA_PRIVATE','THE CANOPY','11','RCR','Resale','Strata'],
+    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1100000,11000,'2024-09','URA_PRIVATE','THE CANOPY','11','RCR','1','Strata'],
+    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1120000,11200,'2025-01','URA_PRIVATE','THE CANOPY','11','RCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1130000,11300,'2025-03','URA_PRIVATE','THE CANOPY','11','RCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'TOA PAYOH RISE',null,100,null,null,1150000,11500,'2025-05','URA_PRIVATE','THE CANOPY','11','RCR','3','Strata'],
   ];
 
   // Private SKY — 1 row. Its slug "sky" fuzzy-matches SKY HABITAT (more transactions), so
   // /private/sky only resolves correctly via the exact slug lookup.
   const sky = [
-    [null,'CONDOMINIUM',null,'SKY ROAD',null,80,null,null,800000,10000,'2025-02','URA_PRIVATE','SKY','11','RCR','Resale','Strata'],
+    [null,'CONDOMINIUM',null,'SKY ROAD',null,80,null,null,800000,10000,'2025-02','URA_PRIVATE','SKY','11','RCR','3','Strata'],
   ];
 
   // URA's generic LANDED HOUSING DEVELOPMENT name — 2 rows on 2 different streets, district 16.
   // Coords must be per (project, street), not per project.
   const landed = [
-    [null,'TERRACE',null,'KEW CRESCENT',null,160,'FREEHOLD',null,4500000,28125,'2025-04','URA_PRIVATE','LANDED HOUSING DEVELOPMENT','16','OCR','Resale','Land'],
-    [null,'TERRACE',null,'JALAN CHEMPAKA KUNING',null,170,'FREEHOLD',null,4800000,28235,'2025-05','URA_PRIVATE','LANDED HOUSING DEVELOPMENT','16','OCR','Resale','Land'],
+    [null,'TERRACE',null,'KEW CRESCENT',null,160,'FREEHOLD',null,4500000,28125,'2025-04','URA_PRIVATE','LANDED HOUSING DEVELOPMENT','16','OCR','3','Land'],
+    [null,'TERRACE',null,'JALAN CHEMPAKA KUNING',null,170,'FREEHOLD',null,4800000,28235,'2025-05','URA_PRIVATE','LANDED HOUSING DEVELOPMENT','16','OCR','3','Land'],
   ];
 
+  // District 25: both labels in one size group (100 sqm), the apartment sold new
+  const mixedLabels = [
+    [null,'APARTMENT',null,'GROVE LANE',null,100,null,null,2000000,20000,'2025-03','URA_PRIVATE','NEW GROVE','25','OCR','1','Strata'],
+    [null,'CONDOMINIUM',null,'GROVE LANE',null,100,null,null,1000000,10000,'2025-03','URA_PRIVATE','HILL GROVE','25','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'GROVE LANE',null,100,null,null,1100000,11000,'2025-04','URA_PRIVATE','HILL GROVE','25','OCR','3','Strata'],
+  ];
   // Last sold more than 12 months before the newest fixture sale (2025-05)
   const oldGrove = [
-    [null,'CONDOMINIUM',null,'OLD GROVE ROAD',null,100,'FREEHOLD',null,1000000,10000,'2022-01','URA_PRIVATE','OLD GROVE','25','OCR','Resale','Strata'],
+    [null,'CONDOMINIUM',null,'OLD GROVE ROAD',null,100,'FREEHOLD',null,1000000,10000,'2022-01','URA_PRIVATE','OLD GROVE','25','OCR','3','Strata'],
   ];
 
   const insertAll = db.transaction((rows) => {
@@ -192,7 +198,7 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     ['CENTRAL AREA','3 ROOM','4','SELEGIE RD','40 TO 42',65,'MODEL A',90,900000,13846,'2025-04','HDB',null,null,null,'Resale',null],
     ['CENTRAL AREA','4 ROOM','5','SELEGIE RD','10 TO 12',90,'MODEL A',60,500000,5555,'2025-05','HDB',null,null,null,'Resale',null],
   ];
-  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove]);
+  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove, ...mixedLabels]);
 
   // Project coords
   const insertCoord = db.prepare(`

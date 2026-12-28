@@ -13,3 +13,6 @@ fly.ssh
 fly.ssh-cert.pub
 .wrangler/
 opencode.json
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+.playwright-cli/

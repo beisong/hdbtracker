@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Usage: .claude/fixbug "what you did, what happened, what should have happened"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+bug="$*"
+if [ -z "$bug" ]; then
+  echo 'Usage: .claude/fixbug "what you did, what happened, what should have happened"' >&2
+  exit 1
+fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Commit or stash your changes first, so the fix gets a clean commit of its own." >&2
+  exit 1
+fi
+
+# No pushing and no questions during these runs. Auto mode handles the other permissions.
+exec claude \
+  --disallowedTools "Bash(git push *)" "AskUserQuestion" \
+  --permission-mode auto \
+  --effort high \
+  "/goal Use the fix-bug skill on this bug: $bug
+
+Finished when this conversation shows one of these:
+- FIXED: output of the new regression test failing before any source change and passing after it, the full test suite passing, PASS from the bug-verifier agent, and a commit on a fix/ branch.
+- NOT REPRODUCED: what was tried, plus git status output showing no source changes.
+Or stop after 10 turns."

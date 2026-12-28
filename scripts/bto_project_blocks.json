@@ -2844,6 +2844,33 @@
     }
    ]
   },
+  "DAWSON VISTA": {
+   "source": "onemap",
+   "fetched": "2026-12-29",
+   "launch_id": "2014-06",
+   "blocks": [
+    {
+     "block": "78",
+     "street_name": "DAWSON RD",
+     "lease_year": 2020
+    },
+    {
+     "block": "78A",
+     "street_name": "DAWSON RD",
+     "lease_year": null
+    },
+    {
+     "block": "78B",
+     "street_name": "STRATHMORE AVE",
+     "lease_year": null
+    },
+    {
+     "block": "79",
+     "street_name": "DAWSON RD",
+     "lease_year": 2020
+    }
+   ]
+  },
   "DEPOT HEIGHTS": {
    "source": "onemap",
    "fetched": "2026-09-27",
@@ -9113,6 +9140,68 @@
     }
    ]
   },
+  "SKYOASIS @ DAWSON": {
+   "source": "onemap",
+   "fetched": "2026-12-29",
+   "launch_id": "2014-06",
+   "blocks": [
+    {
+     "block": "39",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "39A",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "40",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "40A",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "40B",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "41",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "41A",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "42",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "42A",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "43",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "43A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    }
+   ]
+  },
   "SKYPARC @ DAWSON": {
    "source": "onemap",
    "fetched": "2026-12-29",
@@ -9208,6 +9297,98 @@
     {
      "block": "294",
      "street_name": "BT BATOK ST 21",
+     "lease_year": null
+    }
+   ]
+  },
+  "SKYRESIDENCE @ DAWSON": {
+   "source": "onemap",
+   "fetched": "2026-12-29",
+   "launch_id": "2014-06",
+   "blocks": [
+    {
+     "block": "30",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "30A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "30B",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "31",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "31A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "32",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "32A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "33",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "33A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "34",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "35",
+     "street_name": "MARGARET DR",
+     "lease_year": 2022
+    },
+    {
+     "block": "35A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "36",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "36A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "37",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "37A",
+     "street_name": "MARGARET DR",
+     "lease_year": null
+    },
+    {
+     "block": "38A",
+     "street_name": "MARGARET DR",
      "lease_year": null
     }
    ]

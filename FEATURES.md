@@ -511,7 +511,7 @@ when `price_max` is null) — a different formula from §10's comparison
 
 ## 12. BTO data curation & seeding
 
-**What it does** — Hand-curated `scripts/bto_launches.json` (122 launches, 475 projects, 2001-04 →
+**What it does** — Hand-curated `scripts/bto_launches.json` (123 launches, 479 projects, 2001-04 →
 2026-11) is the sole source of truth, seeded into `bto_projects` (one row per project × flat
 variant); source PDFs and summaries are archived in `bto_launches_info/`.
 
@@ -880,4 +880,4 @@ the rest were read in the code, not run.
 - `functions/[[path]].js` says `min_machines_running = 0`; `fly.toml` sets 1.
 - `scripts/fetch_bto_blocks.py` says MOP uses `lease_commence_date`; the server uses remaining lease < 95.
 - `server/index.js` (area-overview) and the `map.js` header still mention client-side geocoding.
-- Sitemap comment "~40 projects, no cap needed" — there are 475.
+- Sitemap comment "~40 projects, no cap needed" — there are 479.

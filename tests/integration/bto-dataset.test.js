@@ -52,3 +52,29 @@ describe('SkyParc @ Dawson (SERS replacement project, not a BTO exercise)', () =
     expect(res.body.description).not.toMatch(/Launched as a BTO/);
   });
 });
+
+// Unit totals are HDB's own per-block counts (data.gov.sg "HDB Property Information")
+describe('other SERS replacement projects', () => {
+  it.each([
+    ['Dawson Vista', 'dawson-vista', 'June 2014 SERS', 242],
+    ['SkyOasis @ Dawson', 'skyoasis-dawson', 'June 2014 SERS', 1192],
+    ['SkyResidence @ Dawson', 'skyresidence-dawson', 'June 2014 SERS', 1217],
+    ['MacPherson Blossom', 'macpherson-blossom', 'May 2018 SERS', 630],
+  ])('%s is searchable and has its page', async (name, slug, label, units) => {
+    const found = await request.get('/api/bto/projects').query({ q: name });
+    expect(found.body.projects.map(p => p.display_name)).toContain(name);
+    const resolved = await request.get('/api/resolve').query({ q: name });
+    expect(resolved.body).toMatchObject({ resolved: true, type: 'bto', display_name: name });
+    const { body } = await request.get('/api/bto/project-overview').query({ slug });
+    expect(body).toMatchObject({ launch_label: label, status: 'closed' });
+    expect(body.lat).toBeGreaterThan(1.2);
+    expect(body.flats.reduce((n, f) => n + f.units, 0)).toBe(units);
+  });
+
+  it('page text for a project with no resales yet is not about a BTO launch or a missing price', async () => {
+    const { body } = await request.get('/api/seo/metadata?route=/bto/macpherson-blossom');
+    expect(body.title).toBe('MacPherson Blossom — 2 Room/3 Room/4 Room/5 Room+ SERS Flats in Geylang (May 2018) | WorthIt');
+    expect(body.description).toContain('MacPherson Blossom SERS in Geylang');
+    expect(body.content_html).not.toMatch(/not been released yet|BTO price of|>0 sqft/);
+  });
+});

@@ -20,8 +20,8 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Not deployed yet**: SkyParc @ Dawson (SERS) added to the BTO search, on `fix/skyparc-dawson-search`. Needs an API deploy
-  **and** a data refresh (`bto_projects` lives in `resale.db`).
+- **Not deployed yet**: 5 SERS projects (SkyParc, SkyOasis, SkyResidence @ Dawson, Dawson Vista,
+  MacPherson Blossom) added to the BTO search, on `fix/skyparc-dawson-search`. Needs a full deploy **and** a data refresh (`bto_projects` lives in `resale.db`).
 - **Open bugs**: `FEATURES.md` Appendix B is the only list.
 - **Repeat every few months**: `node scripts/fetch-streets.js`, `node scripts/fetch-postcodes.js` (its download step has never been
   run), `python scripts/download_ura_data.py --save-coords` after a good local download.
@@ -61,10 +61,10 @@
 | Era | Launches | Projects | Notes |
 |---|---|---|---|
 | 2001–2009 | 40 | 59 | Sparsest. Often min-only prices, approximate application dates, combined-type rows; 4 projects with null coords (cancelled / never built). |
-| 2010–2015 | 42 | 170 | From Apr 2010 the brochures have no price table — unit counts from Maps&Plans block tables, prices from secondary sources. |
-| 2016–2020 | 19 | 99 | Mostly housingmap.sg brochures (Annex A often unrecoverable). Aug 2020 `price_max` values are estimated (flagged in its `_curation_note`). |
+| 2010–2015 | 42 | 173 | From Apr 2010 the brochures have no price table — unit counts from Maps&Plans block tables, prices from secondary sources. |
+| 2016–2020 | 20 | 100 | Mostly housingmap.sg brochures (Annex A often unrecoverable). Aug 2020 `price_max` values are estimated (flagged in its `_curation_note`). |
 | 2021–2026 | 21 | 147 | Official HDB Annex A press releases. Nov 2026 official since 2026-11-06 (7,964 flats incl. 256 CCA). |
-| **Total** | **122** | **475** | `bto_launches_info/` archives 184 source PDFs (plus 29 HTML and 17 JPG captures) and 475 per-project notes. |
+| **Total** | **123** | **479** | `bto_launches_info/` archives 184 source PDFs (plus 29 HTML and 17 JPG captures) and 479 per-project notes. |
 
 Conventions (full detail in CLAUDE.md and the `seed-bto-launch` skill):
 - Pre-Oct-2024 projects keep the old classification labels (Non-Mature/Mature/PLH) — the badge

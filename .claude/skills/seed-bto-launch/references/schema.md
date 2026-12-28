@@ -91,8 +91,8 @@ rename a project key.
   `JADE SPRING @ YISHUN`, `FERNVALE VISTA`, `THE CORIS`, `SEGAR MEADOWS`), suffix **both** keys with
   `(MONTH YEAR)` or `(PHASE N)` and the matching `display_name`. Check for an existing OneMap
   collision before adding a name.
-- **SERS replacement projects** (SkyParc @ Dawson): not BTO launches, but searchable the same way. Label the launch
-  `"<Month Year> SERS"` (announcement month); the server's page text keys on "SERS" in the label.
+- **SERS replacement projects** (SkyParc @ Dawson, MacPherson Blossom, …): not BTO launches, but searchable the same way. Label the launch
+  `"<Month Year> SERS"` (announcement month); the server's page text keys on "SERS" in the label. If a BTO exercise earlier in that month already has the plain id, add `b` (`2018-05b`).
 - **Same-month separate exercises**: suffix `launch_id` with a same-length letter (`2008-12a` earlier,
   `2008-12b` later) — never a day number, because `ORDER BY launch_id DESC` is a plain string sort.
 - **Offered vs built**: record only units actually offered (Sembawang RiverLodge, Corporation Tiara);

@@ -7961,11 +7961,13 @@
       "application_start": "2014-06-28",
       "application_end": null,
       "sources": [
-        "https://www.btohq.com/sers/skyparc-dawson",
+        "https://data.gov.sg/datasets/d_17f5382f26140b1fdae0ba2ef6239d2f/view",
+        "https://www.btohq.com/sers-list",
+        "https://www.hdb.gov.sg/managing-my-home/upgrading-and-redevelopment/selective-en-bloc-redevelopment-scheme-sers",
         "https://stackedhomes.com/editorial/skyparc-dawson-review",
         "https://ifonlysingaporeans.blogspot.sg/2014/06/queenstown-area-set-for-biggest-sers.html"
       ],
-      "_curation_note": "Not a BTO exercise: SkyParc @ Dawson is a replacement project for the Tanglin Halt / Commonwealth Drive SERS, kept here so it can be searched like a BTO project. launch_id and application_start are the SERS announcement (Straits Times report dated 28 June 2014); flats were allocated to SERS residents, so there was no public application window and no BTO prices. 810 units / 3 blocks / 34-43 storeys from btohq.com (which gives 2017-06-01 as its 'announcement date'; not used). Unit split from Stacked Homes, matching EdgeProp's block figures: blk 94 = 122 3-room + 148 4-room, blk 95 = 104 2-room + 152 3-room, blk 96 = 136 3-room + 74 4-room + 74 5-room. Floor areas are from the blocks' own resale records; 4-room flats are 83 or 88 sqm with no published split, recorded as 83.",
+      "_curation_note": "Not a BTO exercise: these are replacement projects for the Tanglin Halt / Commonwealth Drive SERS, kept here so they can be searched like BTO projects. launch_id and application_start are the SERS announcement (Straits Times report dated 28 June 2014); flats were allocated to SERS residents, so there was no public application window and no BTO prices. btohq.com gives 2017-06-01 as the 'announcement date' of SkyParc and Dawson Vista; not used, same SERS. Units per flat type are HDB's per-block counts (data.gov.sg 'HDB Property Information') and match btohq.com's totals. Floor areas are from the blocks' own resale records: the most common size where several exist (4-room flats also come in 83/88/91 sqm), null where nothing has been resold yet (SkyResidence 5-room). The fifth replacement site, Block 53 Strathmore Avenue, has no project name on HDB's page and is not included.",
       "projects": [
         {
           "project": "SKYPARC @ DAWSON",
@@ -8006,6 +8008,133 @@
               "resale_flat_type": "5 ROOM",
               "floor_area_sqm": 108,
               "units": 74,
+              "price_min": null,
+              "price_max": null
+            }
+          ],
+          "hdb_quoted_resale": []
+        },
+        {
+          "project": "SKYRESIDENCE @ DAWSON",
+          "display_name": "SkyResidence @ Dawson",
+          "town": "QUEENSTOWN",
+          "classification": "Mature Estate",
+          "location_desc": "Blocks 30 to 37 Margaret Drive. Replacement flats for the Tanglin Halt SERS (Selective En bloc Redevelopment Scheme), not a public BTO launch.",
+          "lat": 1.298033875088742,
+          "lng": 103.8049452806078,
+          "waiting_months": null,
+          "flats": [
+            {
+              "bto_label": "2-Room",
+              "resale_flat_type": "2 ROOM",
+              "floor_area_sqm": 47,
+              "units": 184,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": 62,
+              "units": 591,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": 83,
+              "units": 323,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "5-Room",
+              "resale_flat_type": "5 ROOM",
+              "floor_area_sqm": null,
+              "units": 119,
+              "price_min": null,
+              "price_max": null
+            }
+          ],
+          "hdb_quoted_resale": []
+        },
+        {
+          "project": "SKYOASIS @ DAWSON",
+          "display_name": "SkyOasis @ Dawson",
+          "town": "QUEENSTOWN",
+          "classification": "Mature Estate",
+          "location_desc": "Blocks 39A, 40A, 40B, 41A, 42A and 43A Margaret Drive. Replacement flats for the Tanglin Halt SERS (Selective En bloc Redevelopment Scheme), not a public BTO launch.",
+          "lat": 1.296892979042182,
+          "lng": 103.8068218054895,
+          "waiting_months": null,
+          "flats": [
+            {
+              "bto_label": "2-Room",
+              "resale_flat_type": "2 ROOM",
+              "floor_area_sqm": 47,
+              "units": 227,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": 63,
+              "units": 503,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": 88,
+              "units": 336,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "5-Room",
+              "resale_flat_type": "5 ROOM",
+              "floor_area_sqm": 108,
+              "units": 126,
+              "price_min": null,
+              "price_max": null
+            }
+          ],
+          "hdb_quoted_resale": []
+        },
+        {
+          "project": "DAWSON VISTA",
+          "display_name": "Dawson Vista",
+          "town": "QUEENSTOWN",
+          "classification": "Mature Estate",
+          "location_desc": "Blocks 78 and 79 Dawson Road. Replacement flats for the Tanglin Halt SERS (Selective En bloc Redevelopment Scheme), not a public BTO launch.",
+          "lat": 1.294248188680247,
+          "lng": 103.8101338337757,
+          "waiting_months": null,
+          "flats": [
+            {
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": 62,
+              "units": 95,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": 88,
+              "units": 110,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "5-Room",
+              "resale_flat_type": "5 ROOM",
+              "floor_area_sqm": 107,
+              "units": 37,
               "price_min": null,
               "price_max": null
             }
@@ -12587,6 +12716,65 @@
               "note": "Nearby resale 5-room flats (119-124 sqm), about 21-23 years old"
             }
           ]
+        }
+      ]
+    },
+    {
+      "launch_id": "2018-05b",
+      "label": "May 2018 SERS",
+      "application_start": "2018-05-31",
+      "application_end": null,
+      "sources": [
+        "https://data.gov.sg/datasets/d_17f5382f26140b1fdae0ba2ef6239d2f/view",
+        "https://www.btohq.com/sers/macpherson-blossom",
+        "https://www.housingmap.sg/sers/"
+      ],
+      "_curation_note": "Not a BTO exercise: replacement project for the MacPherson Lane SERS (blocks 81 to 83), announced 31 May 2018, kept here so it can be searched like a BTO project. Suffixed 'b' because it follows the May 2018 BTO exercise (2018-05). No public application window and no BTO prices. Units per flat type are HDB's per-block counts (data.gov.sg 'HDB Property Information'), total 630 matches btohq.com. Completed 2024, so there are no resales and floor areas are not known.",
+      "projects": [
+        {
+          "project": "MACPHERSON BLOSSOM",
+          "display_name": "MacPherson Blossom",
+          "town": "GEYLANG",
+          "classification": "Mature Town",
+          "location_desc": "Blocks 75A, 75B and 76A Circuit Road. Replacement flats for the MacPherson Lane SERS (Selective En bloc Redevelopment Scheme), not a public BTO launch.",
+          "lat": 1.32526622615138,
+          "lng": 103.8892373153777,
+          "waiting_months": null,
+          "flats": [
+            {
+              "bto_label": "2-Room Flexi",
+              "resale_flat_type": "2 ROOM",
+              "floor_area_sqm": null,
+              "units": 109,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": null,
+              "units": 153,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": null,
+              "units": 336,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "5-Room",
+              "resale_flat_type": "5 ROOM",
+              "floor_area_sqm": null,
+              "units": 32,
+              "price_min": null,
+              "price_max": null
+            }
+          ],
+          "hdb_quoted_resale": []
         }
       ]
     },

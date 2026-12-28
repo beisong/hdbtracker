@@ -2605,7 +2605,7 @@ const App = {
     // 6. Search BTO projects (only if 2+ chars — project names are short and specific)
     if (query.length >= 2) {
       try {
-        const results = await API.searchBtoProjects(query, 3);
+        const results = await API.searchBtoProjects(query, 6);
         for (const p of (results.projects || [])) {
           const townLabel = p.town.replace(/\w\S*/g, w => w.charAt(0) + w.slice(1).toLowerCase());
           items.push({ type: 'bto', label: p.display_name || p.project, sub: `${townLabel} · ${p.classification ? p.classification + ' ' : ''}BTO`, value: p.display_name || p.project, slug: (p.display_name || p.project).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), icon: '🏗️' });

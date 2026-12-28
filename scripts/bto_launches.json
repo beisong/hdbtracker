@@ -7956,6 +7956,65 @@
       ]
     },
     {
+      "launch_id": "2014-06",
+      "label": "June 2014 SERS",
+      "application_start": "2014-06-28",
+      "application_end": null,
+      "sources": [
+        "https://www.btohq.com/sers/skyparc-dawson",
+        "https://stackedhomes.com/editorial/skyparc-dawson-review",
+        "https://ifonlysingaporeans.blogspot.sg/2014/06/queenstown-area-set-for-biggest-sers.html"
+      ],
+      "_curation_note": "Not a BTO exercise: SkyParc @ Dawson is a replacement project for the Tanglin Halt / Commonwealth Drive SERS, kept here so it can be searched like a BTO project. launch_id and application_start are the SERS announcement (Straits Times report dated 28 June 2014); flats were allocated to SERS residents, so there was no public application window and no BTO prices. 810 units / 3 blocks / 34-43 storeys from btohq.com (which gives 2017-06-01 as its 'announcement date'; not used). Unit split from Stacked Homes, matching EdgeProp's block figures: blk 94 = 122 3-room + 148 4-room, blk 95 = 104 2-room + 152 3-room, blk 96 = 136 3-room + 74 4-room + 74 5-room. Floor areas are from the blocks' own resale records; 4-room flats are 83 or 88 sqm with no published split, recorded as 83.",
+      "projects": [
+        {
+          "project": "SKYPARC @ DAWSON",
+          "display_name": "SkyParc @ Dawson",
+          "town": "QUEENSTOWN",
+          "classification": "Mature Estate",
+          "location_desc": "Blocks 94 to 96 Dawson Road. Replacement flats for the Tanglin Halt SERS (Selective En bloc Redevelopment Scheme), not a public BTO launch.",
+          "lat": 1.29629709842507,
+          "lng": 103.811899620586,
+          "waiting_months": null,
+          "flats": [
+            {
+              "bto_label": "2-Room",
+              "resale_flat_type": "2 ROOM",
+              "floor_area_sqm": 47,
+              "units": 104,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": 63,
+              "units": 410,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": 83,
+              "units": 222,
+              "price_min": null,
+              "price_max": null
+            },
+            {
+              "bto_label": "5-Room",
+              "resale_flat_type": "5 ROOM",
+              "floor_area_sqm": 108,
+              "units": 74,
+              "price_min": null,
+              "price_max": null
+            }
+          ],
+          "hdb_quoted_resale": []
+        }
+      ]
+    },
+    {
       "launch_id": "2014-07",
       "label": "July 2014 BTO",
       "application_start": "2014-07-19",

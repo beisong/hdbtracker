@@ -9113,6 +9113,43 @@
     }
    ]
   },
+  "SKYPARC @ DAWSON": {
+   "source": "onemap",
+   "fetched": "2026-12-29",
+   "launch_id": "2014-06",
+   "blocks": [
+    {
+     "block": "94",
+     "street_name": "DAWSON RD",
+     "lease_year": 2021
+    },
+    {
+     "block": "94A",
+     "street_name": "DAWSON RD",
+     "lease_year": null
+    },
+    {
+     "block": "95",
+     "street_name": "DAWSON RD",
+     "lease_year": 2021
+    },
+    {
+     "block": "95A",
+     "street_name": "DAWSON RD",
+     "lease_year": null
+    },
+    {
+     "block": "96",
+     "street_name": "DAWSON RD",
+     "lease_year": 2021
+    },
+    {
+     "block": "96A",
+     "street_name": "DAWSON RD",
+     "lease_year": null
+    }
+   ]
+  },
   "SKYPEAK @ BUKIT BATOK": {
    "source": "onemap",
    "fetched": "2026-09-27",

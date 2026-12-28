@@ -22,9 +22,9 @@
 - ✅ Private projects: project overview, district context, EC / MOP detection.
 
 **BTO**
-- ✅ 121 launches / 474 projects (Apr 2001 → Nov 2026, all official) from `scripts/bto_launches.json`;
+- ✅ 122 launches / 475 projects (Apr 2001 → Nov 2026, all official; one is a SERS project) from `scripts/bto_launches.json`;
   `/bto` index + `/bto/<slug>` pages with flats, prices, BTO-vs-nearby-resale comparison.
-- ✅ Post-MOP projects show their own resale transactions (`scripts/bto_project_blocks.json`, 219/262
+- ✅ Post-MOP projects show their own resale transactions (`scripts/bto_project_blocks.json`, 220/263
   projects; MOP gate = remaining lease < 95y); studio-only projects show a 30-year-lease note.
 
 **SEO**
@@ -40,7 +40,7 @@
 - ✅ Daily automated data refresh (GitHub Actions → build → gzip → SFTP → atomic swap → restart).
 - ✅ Light/dark theme; mobile UX (jump bar, FAB, share, card tap → map highlight).
 - ✅ In-app feedback → separate `feedback.db`; GA4 with SPA page views + custom events.
-- ✅ 458 unit + integration tests + 148 pytest tests (data scripts) + 19 smoke tests; every deploy
+- ✅ 463 unit + integration tests + 148 pytest tests (data scripts) + 19 smoke tests; every deploy
   gated on `npm test`.
 - ✅ Nightly refresh fails loudly on partial downloads and refuses to deploy a short DB.
 

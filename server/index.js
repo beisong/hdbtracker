@@ -3025,6 +3025,9 @@ app.get('/api/seo/metadata', (req, res) => {
         // sentences that already say "BTO"/"upcoming" themselves elsewhere.
         const launchMonthYear = head.launch_label.replace(/\s*BTO.*$/i, '').trim();
         const isProvisional = launchStatus(head.application_start, head.application_end) === 'upcoming';
+        // SERS replacement projects are listed with the BTO ones but were never a BTO launch
+        const isSers = /SERS/.test(head.launch_label);
+        const scheme = isSers ? 'SERS' : 'BTO';
         // Post-MOP projects: people search "<project> resale price", not the decade-old BTO price
         const projectResale = isProvisional ? null : btoProjectResale(head.project, head.town, flats);
         const studioOnly = flats.length > 0 && flats.every(f => /^Studio Apartment/i.test(f.bto_label));
@@ -3039,13 +3042,13 @@ app.get('/api/seo/metadata', (req, res) => {
           meta.description = [`${upcoming} See location and how nearby resale flats compare.`, `${upcoming} Compare nearby resale prices.`]
             .find(d => d.length <= 160) || `${upcoming} Compare nearby resale prices.`;
         } else if (projectResale) {
-          meta.title = `${head.display_name} Resale Prices — ${projectResale.total_count} Sales Since MOP (${launchMonthYear} BTO) | WorthIt`;
+          meta.title = `${head.display_name} Resale Prices — ${projectResale.total_count} Sales Since MOP (${isSers ? launchMonthYear : `${launchMonthYear} BTO`}) | WorthIt`;
           // Longest variant that fits the ~160-char snippet: drop the launch price, then keep
           // only the two most-traded flat types.
           const topTwo = [...projectResale.by_type].sort((a, b) => b.count - a.count).slice(0, 2)
             .map(t => `${flatTypeLabel(t.flat_type)} ${fmtPrice(t.median_price)}`).join(', ');
           const descFor = (summary, withPrice) =>
-            `${head.display_name}, ${townDisplay}: median resale ${summary}. Launched as a BTO${withPrice && prices.length ? ` ${priceLabel}` : ''} in ${launchMonthYear}. See all ${projectResale.total_count} resales since MOP.`;
+            `${head.display_name}, ${townDisplay}: median resale ${summary}. ${isSers ? 'Replacement flats for the' : `Launched as a BTO${withPrice && prices.length ? ` ${priceLabel}` : ''} in`} ${launchMonthYear}. See all ${projectResale.total_count} resales since MOP.`;
           const variants = [descFor(resaleSummary, true), descFor(resaleSummary, false), descFor(topTwo, false)];
           meta.description = variants.find(d => d.length <= 160) || variants[variants.length - 1];
         } else {
@@ -3132,7 +3135,7 @@ app.get('/api/seo/metadata', (req, res) => {
           '@context': 'https://schema.org',
           '@graph': [
             {
-              '@type': 'WebPage', name: `${head.display_name} BTO`, description: meta.description, url: meta.canonical, dateModified,
+              '@type': 'WebPage', name: `${head.display_name} ${scheme}`, description: meta.description, url: meta.canonical, dateModified,
               breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
                 { '@type': 'ListItem', position: 1, name: 'Home', item: SEO_BASE_URL + '/' },
                 { '@type': 'ListItem', position: 2, name: 'BTO Launches', item: `${SEO_BASE_URL}/bto` },
@@ -3144,7 +3147,7 @@ app.get('/api/seo/metadata', (req, res) => {
         });
 
         meta.content_html = `<section id="seo-content" style="padding:2rem 1rem;margin-top:1rem;border-top:1px solid #e5e7eb">
-  <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:0.75rem">${head.display_name} —${classSuffix} BTO in ${townDisplay}</h2>
+  <h2 style="font-size:1.25rem;font-weight:700;margin-bottom:0.75rem">${head.display_name} —${classSuffix} ${scheme} in ${townDisplay}</h2>
   <p style="color:#4b5563;margin-bottom:1rem">${head.location_desc || ''} ${head.launch_label}. ${prices.length ? `Prices ${priceLabel} (excluding grants).` : flats.length ? 'Indicative prices have not been released yet.' : 'Details to be released at launch.'}</p>
   ${flats.length ? `<table style="width:100%;border-collapse:collapse;font-size:0.9rem;margin-bottom:1.5rem">
     <thead><tr style="background:#f3f4f6">

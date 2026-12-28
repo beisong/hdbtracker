@@ -45,7 +45,7 @@ npm run deploy:frontend # Deploy frontend only (npm test, bump ?v=N, wrangler vi
 ```
 
 ```bash
-npm test                # Run unit + integration tests (458 tests, Vitest + supertest)
+npm test                # Run unit + integration tests (463 tests, Vitest + supertest)
 python3 -m pytest tests/python -q  # Python data-script tests (148; needs pip install pytest pyproj)
 npm run test:smoke      # Smoke tests against live worthit-api.fly.dev (19 tests)
 npm run test:smoke-local # Smoke tests against localhost:3000
@@ -130,7 +130,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **Nightly refresh fails loudly**: `download_data.py` / `download_ura_data.py` exit 1 and keep the existing DB / URA rows when any page or batch fails after retries, returns `success: false`, or yields fewer records than the reported total — the workflow then stops before `deploy:data`. A second guard step ("Verify row counts" in `.github/workflows/refresh-data.yml`) refuses to deploy a DB with fewer than 200k HDB / 100k URA rows.
 
-**Historical dataset coverage**: `bto_launches.json` spans April 2001 → present (121 launches, 474 projects). Older entries deliberately allow null application dates, null coordinates (cancelled sites), null `resale_flat_type` rows, `(MONTH YEAR)`/`(PHASE N)` project-key suffixes for reused names, and letter-suffixed `launch_id`s (`2008-12a`/`2008-12b`) for same-month exercises — full rules in `.claude/skills/seed-bto-launch/references/schema.md`. Read it before touching BTO data or `launchStatus()`.
+**Historical dataset coverage**: `bto_launches.json` spans April 2001 → present (122 launches, 475 projects, incl. one SERS replacement project, SkyParc @ Dawson, labelled "June 2014 SERS"). Older entries deliberately allow null application dates, null coordinates (cancelled sites), null `resale_flat_type` rows, `(MONTH YEAR)`/`(PHASE N)` project-key suffixes for reused names, and letter-suffixed `launch_id`s (`2008-12a`/`2008-12b`) for same-month exercises — full rules in `.claude/skills/seed-bto-launch/references/schema.md`. Read it before touching BTO data or `launchStatus()`.
 
 **Trend charts**: dual-line (blue HDB + purple private) for town/district searches; single line for project search. Y-axis is $/sqft (`avg_psm` converted by `App.psmToPsf`) — size-neutral. Trend % uses 3-month rolling avg at each end of the window.
 
@@ -140,7 +140,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **UI style guide**: `design.md` (repo root) defines the design tokens, component classes, dark-mode and mobile rules — read it before adding or restyling any UI.
 
-**Testing**: 458 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 148 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
+**Testing**: 463 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 148 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
 
 **WAL checkpoint**: always run `PRAGMA wal_checkpoint(TRUNCATE)` on the SQLite DB before uploading to Fly.io. Otherwise data still in the WAL file is silently lost.
 

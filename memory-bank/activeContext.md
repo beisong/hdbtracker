@@ -20,8 +20,6 @@
     town × flat-type pages. IndexNow already pings every URL on each frontend deploy.
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
-- **Not deployed yet**: 5 SERS projects (SkyParc, SkyOasis, SkyResidence @ Dawson, Dawson Vista,
-  MacPherson Blossom) added to the BTO search, on `fix/skyparc-dawson-search`. Needs a full deploy **and** a data refresh (`bto_projects` lives in `resale.db`).
 - **Open bugs**: `FEATURES.md` Appendix B is the only list.
 - **Repeat every few months**: `node scripts/fetch-streets.js`, `node scripts/fetch-postcodes.js` (its download step has never been
   run), `python scripts/download_ura_data.py --save-coords` after a good local download.
@@ -32,8 +30,10 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=46`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=47`; older ones: `git log`)
 
+- **2026-12-29 (v=47)**: 5 SERS replacement projects in the BTO search (SkyParc, SkyOasis, SkyResidence @ Dawson, Dawson Vista,
+  MacPherson Blossom); dropdown shows up to 6 BTO projects.
 - **2026-12-24 (v=46)**: repeated landed sales dropped in `download_ura_data.py`; trailing-slash addresses redirect.
 - **2026-12-24 (v=45)**: every postal code works (`server/postal.js`); private project
   positions saved in `scripts/project_coords.csv`.

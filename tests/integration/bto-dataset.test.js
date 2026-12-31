@@ -78,3 +78,13 @@ describe('other SERS replacement projects', () => {
     expect(body.content_html).not.toMatch(/not been released yet|BTO price of|>0 sqft/);
   });
 });
+
+// Many older launches have no floor area, waiting time or top price in the records
+describe('launches with missing values', () => {
+  it('leaves unknown values out of the page text instead of printing 0 or N/A', async () => {
+    const { body } = await request.get('/api/seo/metadata?route=/bto/yishun-natura');
+    expect(body.content_html).toContain('from $164k');
+    expect(body.content_html).toContain('flats start from $164k');
+    expect(body.content_html).not.toMatch(/>0 sqft|0-year wait|N\/A|null/);
+  });
+});

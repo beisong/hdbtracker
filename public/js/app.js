@@ -2069,8 +2069,8 @@ const App = {
     priceCards.innerHTML = flats.length ? flats.map(f => `
       <div class="bg-gray-100 dark:bg-dark-700 rounded-xl border border-orange-500/10 p-3">
         <div class="text-xs text-orange-500 dark:text-orange-300 mb-1">${f.bto_label}</div>
-        <div class="text-base font-bold">${f.price_min != null ? `$${this.formatNumber(f.price_min)}–$${this.formatNumber(f.price_max)}` : 'Price TBD'}</div>
-        <div class="text-xs text-gray-400 mt-0.5">${this.sqmToSqft(f.floor_area_sqm)} sqft</div>
+        <div class="text-base font-bold">${this.btoPriceRange(f) || 'Price TBD'}</div>
+        <div class="text-xs text-gray-400 mt-0.5">${f.floor_area_sqm ? `${this.sqmToSqft(f.floor_area_sqm)} sqft` : 'Size not published'}</div>
         <div class="text-xs text-gray-600 dark:text-gray-500 mt-1">${f.units} units</div>
       </div>
     `).join('') : `<p class="text-sm text-gray-400 col-span-full">${data.flats.length ? 'No flats of the selected room type in this project.' : 'Flat details not yet released for this launch.'}</p>`;
@@ -2086,7 +2086,7 @@ const App = {
         const rows = comparison.map(c => {
           const flat = data.flats.find(f => f.resale_flat_type === c.resale_flat_type);
           const label = c.resale_flat_type ? c.resale_flat_type.charAt(0) + c.resale_flat_type.slice(1).toLowerCase() : '';
-          const btoRange = flat && flat.price_min != null ? `$${this.formatNumber(flat.price_min)}–$${this.formatNumber(flat.price_max)}` : 'TBD';
+          const btoRange = (flat && this.btoPriceRange(flat)) || 'TBD';
           const resaleRange = c.resale_median
             ? `$${this.formatNumber(c.resale_median)} <span class="text-gray-400 text-xs">($${this.formatNumber(c.resale_p25)}–$${this.formatNumber(c.resale_p75)})</span>` : '--';
           const discountBadge = c.discount_pct != null
@@ -2115,7 +2115,7 @@ const App = {
           <p class="text-xs text-gray-400 mt-3">
             Indicative price ranges from HDB at launch, excluding grants; actual prices vary by unit.
             Resale figures are actual transactions of nearby flats with older leases — a new BTO has a
-            full 99-year lease but a ${waitLabel}. Not financial advice.
+            full 99-year lease${data.waiting_months ? ` but a ${waitLabel}` : ''}. Not financial advice.
           </p>`;
       } else {
         compContainer.innerHTML = `<p class="text-sm text-gray-400">${data.comparison?.length ? 'No comparison for the selected room type.' : 'Details at launch.'}</p>`;
@@ -2526,6 +2526,13 @@ const App = {
   // project_coords is keyed per (project, street) — a generic project has one point per street.
   coordKey(project, street) {
     return `${project || ''}|${street || ''}`.toUpperCase();
+  },
+
+  // Launch price range of a BTO flat. Many older launches only published a "from" price.
+  btoPriceRange({ price_min: min, price_max: max }) {
+    if (min && max) return min === max ? `$${this.formatNumber(min)}` : `$${this.formatNumber(min)}–$${this.formatNumber(max)}`;
+    if (min) return `From $${this.formatNumber(min)}`;
+    return max ? `Up to $${this.formatNumber(max)}` : null;
   },
 
   sqmToSqft(sqm) {

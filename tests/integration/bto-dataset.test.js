@@ -72,6 +72,20 @@ describe('names used by two launches', () => {
     expect(blocks.filter(n => !names.includes(n))).toEqual([]);
   });
 
+  it('never share a block that has resales, so each page shows only its own', () => {
+    const { projects } = require('../../scripts/bto_project_blocks.json');
+    const owner = {};
+    const shared = [];
+    for (const [project, { blocks }] of Object.entries(projects)) {
+      for (const b of blocks.filter(b => b.lease_year != null)) { // null: carparks and pavilions, never resold
+        const key = `${b.block} ${b.street_name}`;
+        if (owner[key]) shared.push(`${key}: ${owner[key]} and ${project}`);
+        else owner[key] = project;
+      }
+    }
+    expect(shared).toEqual([]);
+  });
+
   it.each([
     ['Jade Spring @ Yishun', 'JADE SPRING @ YISHUN (PHASE 2)'],
     ['the coris', 'THE CORIS (PHASE 2)'],

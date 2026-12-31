@@ -498,6 +498,9 @@ when `price_max` is null) — a different formula from §10's comparison
   `scripts/fetch_bto_blocks.py` says otherwise and is wrong (verified).
 - JSON keys must equal `bto_projects.project` (uppercased). Manual entries (e.g. `PINNACLE @ DUXTON`)
   are never overwritten. `dropped` lists are review-only.
+- Phases launched close together (Coralinus, Fernvale Vista, Jade Spring @ Yishun, The Coris) get one OneMap name and
+  near-identical lease years, so the script can't split them: they are `manual` entries, split by HDB's per-block flat
+  counts (data.gov.sg "HDB Property Information"). A test fails if two projects share a block with resales.
 - A no-match project would be saved with `blocks: []` and skipped forever unless `--refresh`.
 - Script needs a full local `resale.db` (with `lease_commence_date`) and live OneMap; it is **not** in the nightly workflow.
 - SEO skips `btoProjectResale` for upcoming projects; the API always calls it.
@@ -818,8 +821,6 @@ the rest were read in the code, not run.
 **Data**
 - 2007-11 `SEGAR MEADOWS` lacks the required suffix (§12). Adding it changes its address, `/bto/segar-meadows`, so it needs a
   redirect.
-- Launches that share a name (Coralinus, Fernvale Vista, Jade Spring @ Yishun, Segar Meadows, The Coris) also share blocks in
-  `bto_project_blocks.json`, so their pages show each other's resales (§11).
 - No map position: HDB blocks 464B Clementi Ave 1, 34 and 42A Margaret Dr, and one landed sale filed under
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 

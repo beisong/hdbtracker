@@ -2428,8 +2428,8 @@
    ]
   },
   "CORALINUS (PHASE 1)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 369 4-Room.",
    "launch_id": "2005-06",
    "blocks": [
     {
@@ -2453,36 +2453,6 @@
      "lease_year": 2010
     },
     {
-     "block": "301D",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
-    },
-    {
-     "block": "302",
-     "street_name": "PUNGGOL PL",
-     "lease_year": null
-    },
-    {
-     "block": "302A",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
-    },
-    {
-     "block": "302B",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
-    },
-    {
-     "block": "302C",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
-    },
-    {
-     "block": "302D",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
-    },
-    {
      "block": "303",
      "street_name": "PUNGGOL CTRL",
      "lease_year": null
@@ -2501,39 +2471,14 @@
      "block": "303C",
      "street_name": "PUNGGOL CTRL",
      "lease_year": 2010
-    },
-    {
-     "block": "303D",
-     "street_name": "PUNGGOL PL",
-     "lease_year": 2011
     }
    ]
   },
   "CORALINUS (PHASE 2)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 365 4-Room.",
    "launch_id": "2006-02",
    "blocks": [
-    {
-     "block": "301",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": null
-    },
-    {
-     "block": "301A",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
-    },
-    {
-     "block": "301B",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
-    },
-    {
-     "block": "301C",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
-    },
     {
      "block": "301D",
      "street_name": "PUNGGOL PL",
@@ -2563,26 +2508,6 @@
      "block": "302D",
      "street_name": "PUNGGOL PL",
      "lease_year": 2011
-    },
-    {
-     "block": "303",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": null
-    },
-    {
-     "block": "303A",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
-    },
-    {
-     "block": "303B",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
-    },
-    {
-     "block": "303C",
-     "street_name": "PUNGGOL CTRL",
-     "lease_year": 2010
     },
     {
      "block": "303D",
@@ -4351,8 +4276,8 @@
    ]
   },
   "FERNVALE VISTA (PHASE 1)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 86 2-Room, 92 3-Room, 330 4-Room.",
    "launch_id": "2006-07",
    "blocks": [
     {
@@ -4384,79 +4309,14 @@
      "block": "442",
      "street_name": "FERNVALE RD",
      "lease_year": null
-    },
-    {
-     "block": "443",
-     "street_name": "FERNVALE RD",
-     "lease_year": null
-    },
-    {
-     "block": "443A",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "443B",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "443C",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "445",
-     "street_name": "FERNVALE RD",
-     "lease_year": null
-    },
-    {
-     "block": "445A",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "445B",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
     }
    ]
   },
   "FERNVALE VISTA (PHASE 2)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 164 2-Room, 174 3-Room, 340 4-Room.",
    "launch_id": "2007-05",
    "blocks": [
-    {
-     "block": "441",
-     "street_name": "FERNVALE RD",
-     "lease_year": null
-    },
-    {
-     "block": "441A",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "441B",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "441C",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "441D",
-     "street_name": "FERNVALE RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "442",
-     "street_name": "FERNVALE RD",
-     "lease_year": null
-    },
     {
      "block": "443",
      "street_name": "FERNVALE RD",
@@ -5195,35 +5055,10 @@
    ]
   },
   "JADE SPRING @ YISHUN (PHASE 2)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 36 2-Room, 72 3-Room, 468 4-Room.",
    "launch_id": "2008-03",
    "blocks": [
-    {
-     "block": "441",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": null
-    },
-    {
-     "block": "442",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "443",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "445",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "446",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
     {
      "block": "447",
      "street_name": "YISHUN RING RD",
@@ -5257,8 +5092,8 @@
    ]
   },
   "JADE SPRING @ YISHUN (PHASE 1)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 48 3-Room, 336 4-Room.",
    "launch_id": "2007-12",
    "blocks": [
     {
@@ -5284,36 +5119,6 @@
     {
      "block": "446",
      "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "447",
-     "street_name": "YISHUN RING RD",
-     "lease_year": null
-    },
-    {
-     "block": "448",
-     "street_name": "YISHUN RING RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "449",
-     "street_name": "YISHUN RING RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "450",
-     "street_name": "YISHUN RING RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "451",
-     "street_name": "YISHUN RING RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "452",
-     "street_name": "YISHUN RING RD",
      "lease_year": 2012
     }
    ]
@@ -10889,8 +10694,8 @@
    ]
   },
   "THE CORIS (PHASE 1)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 434 4-Room.",
    "launch_id": "2002-12",
    "blocks": [
     {
@@ -10902,46 +10707,6 @@
      "block": "264B",
      "street_name": "COMPASSVALE BOW",
      "lease_year": 2007
-    },
-    {
-     "block": "264C",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2008
-    },
-    {
-     "block": "264D",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2008
-    },
-    {
-     "block": "264E",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2008
-    },
-    {
-     "block": "264F",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2008
-    },
-    {
-     "block": "265",
-     "street_name": "COMPASSVALE LINK",
-     "lease_year": null
-    },
-    {
-     "block": "265A",
-     "street_name": "COMPASSVALE LINK",
-     "lease_year": 2008
-    },
-    {
-     "block": "265B",
-     "street_name": "COMPASSVALE LINK",
-     "lease_year": 2008
-    },
-    {
-     "block": "265C",
-     "street_name": "COMPASSVALE LINK",
-     "lease_year": 2008
     },
     {
      "block": "265D",
@@ -10976,20 +10741,10 @@
    ]
   },
   "THE CORIS (PHASE 2)": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 448 4-Room.",
    "launch_id": "2003-09",
    "blocks": [
-    {
-     "block": "264A",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "264B",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
     {
      "block": "264C",
      "street_name": "COMPASSVALE BOW",
@@ -11029,36 +10784,6 @@
      "block": "265C",
      "street_name": "COMPASSVALE LINK",
      "lease_year": 2008
-    },
-    {
-     "block": "265D",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "265E",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "266A",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "266B",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "266C",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": 2007
-    },
-    {
-     "block": "266D",
-     "street_name": "COMPASSVALE BOW",
-     "lease_year": null
     }
    ]
   },

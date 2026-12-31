@@ -210,7 +210,8 @@ def main():
                     shared = name_launch_years.get(norm_name(name), set())
                     closest = min(shared | {launch_year}, key=lambda y: abs(ly - EXPECTED_BUILD_YEARS - y))
                     # Phases launched close together (CORALINUS PHASE 1/2, 8 months apart) are one
-                    # precinct with overlapping lease years — no reliable per-block split, so share.
+                    # precinct with overlapping lease years, so both get every block: split them by hand
+                    # into "manual" entries (HDB's per-block flat counts), as done for the existing pairs.
                     split_away = closest != launch_year and abs(closest - launch_year) >= MIN_SPLIT_YEARS
                     if not (lo <= ly <= hi) or split_away:
                         dropped.append({'block': key[0], 'street_name': key[1], 'lease_year': ly})

@@ -7,4 +7,4 @@ const result = spawnSync(
   ['wrangler', 'pages', 'deploy', 'public', '--project-name=worthit'],
   { stdio: 'inherit', env: process.env, shell: true }
 );
-process.exit(result.status ?? 0);
+process.exit(result.status ?? 1); // null = killed or never started

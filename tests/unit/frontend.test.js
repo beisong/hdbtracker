@@ -761,7 +761,7 @@ describe('BTO slug routing', () => {
     App._acItems = saved.items;
   });
 
-  const hit = { project: 'JADE SPRING @ YISHUN', display_name: 'Jade Spring @ Yishun (Phase 2)', town: 'YISHUN' };
+  const hit = { project: 'JADE SPRING @ YISHUN (PHASE 2)', display_name: 'Jade Spring @ Yishun (Phase 2)', town: 'YISHUN' };
   const stubLookup = (result) => {
     ctx.API.getBtoProjectOverviewBySlug = async (slug) => { calls.slugs.push(slug); if (result instanceof Error) throw result; return result; };
   };

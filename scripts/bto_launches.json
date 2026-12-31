@@ -1229,7 +1229,7 @@
       "_curation_note": "Predates HDB's Oct 2024 Standard/Plus/Prime classification framework AND predates the 2-Room Flexi scheme. Single standalone project, Standard flats (contract Yishun N4 C6). Recovered from HDB's legacy 'virtual showflat' microsite (www101.hdb.gov.sg/hdbvsf/eampu03p.nsf/..., captured in Wayback) as plain-text HTML. Exact official price table gives 36x2-Room (45 sqm internal, $77,000-$97,000), 72x3-Room (65 sqm internal, $124,000-$141,000), 468x4-Room (90-94 sqm internal, $189,000-$253,000), reconciling exactly to 576 units — note housingmap.sg's roadmap lists this launch's total as 572 units, off by 4 from the verified official figure; a contemporaneous property blog post independently titled 'HDB launches 576-unit Yishun project' and quoting the identical per-type prices confirms 576 is correct, so housingmap.sg's total was treated as the error here, not the official source. Application period (18-31 Mar 2008) corroborated by two independent contemporaneous news sources.",
       "projects": [
         {
-          "project": "JADE SPRING @ YISHUN",
+          "project": "JADE SPRING @ YISHUN (PHASE 2)",
           "display_name": "Jade Spring @ Yishun (Phase 2)",
           "town": "YISHUN",
           "classification": "Non-Mature Town",

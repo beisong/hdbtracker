@@ -102,8 +102,11 @@ def download_batch(access_key, token, batch_num):
     if data.get('Status') != 'Success':
         raise Exception(f"Batch {batch_num} failed: {data.get('Message', 'Unknown error')}")
 
-    projects = data.get('Result', [])
-    total_tx = sum(len(p.get('transaction', [])) for p in projects)
+    projects = data.get('Result') or []
+    total_tx = sum(len(p.get('transaction') or []) for p in projects)
+    if not total_tx:
+        # Every batch covers several districts, so no sales at all means URA's answer is broken
+        raise Exception(f"Batch {batch_num} has no transactions, although URA reported success")
     print(f"   ✅ Batch {batch_num}: {len(projects)} projects, {total_tx:,} transactions")
     return projects
 

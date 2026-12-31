@@ -184,7 +184,6 @@ curl -I https://worthit.canlah.app
 |----------|-------------|
 | `GET /api/status` | Database status and record count |
 | `GET /api/towns` | List all HDB towns + district labels |
-| `GET /api/flat-types` | List all flat types |
 | `GET /api/resolve?q=` | Resolve a town, BTO project or any postal code |
 | `GET /api/streets?q=` | Street name autocomplete |
 | `GET /api/area-overview?town=` | Main HDB market overview endpoint (with `lat`/`lng`: 500m radius, or 800m across towns without `town`; `near_street=` for 300m around a street) |
@@ -192,7 +191,6 @@ curl -I https://worthit.canlah.app
 | `POST /api/feedback` | In-app feedback (5/IP/hour + 200/day global cap, separate feedback.db) |
 | `GET /api/private/projects?q=` | Search private property projects |
 | `GET /api/private/project-overview?project=` | Private project details |
-| `GET /api/private/property-types` | List private property types |
 | `GET /api/private/district-summary?districts=` | District aggregate stats |
 | `GET /api/private/district-overview?district=` | Full district overview (also by `lat`/`lng` or `near_street=`) |
 | `GET /api/nearby-hdb?lat=&lng=` | Nearby HDB transactions + private projects (800m) |

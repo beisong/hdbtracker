@@ -340,11 +340,6 @@ def insert_transactions(conn, all_projects, batch_num):
             storey_range, storey_mid = parse_floor_range(tx.get('floorRange', ''))
 
             type_of_sale = tx.get('typeOfSale', '')
-            no_of_units = tx.get('noOfUnits', '1')
-            try:
-                no_of_units = int(no_of_units)
-            except (ValueError, TypeError):
-                no_of_units = 1
 
             batch.append((
                 month,

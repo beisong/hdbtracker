@@ -20,11 +20,6 @@ app.use('/api/', (req, res, next) => {
   next();
 });
 
-// URA API config
-const URA_ACCESS_KEY = process.env.URA_API_ACCESS_KEY || '';
-let uraToken = null;
-let uraTokenExpiry = 0;
-
 // BTO launches seed data — loaded eagerly (must exist before seedBtoProjects()
 // runs below, which is called during the initial DB-open try block). Display-only
 // hdb_quoted_resale garnish (HDB's own published comparables) never goes into
@@ -558,21 +553,6 @@ app.get('/api/towns', (req, res) => {
     res.json({ towns, districts });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch towns' });
-  }
-});
-
-/**
- * GET /api/flat-types — List all flat types
- */
-app.get('/api/flat-types', (req, res) => {
-  try {
-    const types = db.prepare(`
-      SELECT DISTINCT flat_type FROM transactions
-      WHERE flat_type != '' ORDER BY flat_type
-    `).all().map(r => r.flat_type);
-    res.json({ flat_types: types });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch flat types' });
   }
 });
 
@@ -1117,7 +1097,7 @@ app.get('/api/area-overview', (req, res) => {
     // Attach lat/lng so the client can place markers without geocoding.
     // Distance path already has coords from findNearbyHdbBlocks; other paths
     // look up the returned blocks in hdb_block_coords (misses stay null and
-    // fall back to client-side geocoding).
+    // get no marker).
     if (!coordByKey) {
       const keys = [...new Set(recentTransactions.map(t => `${t.block}|${t.street_name}`))];
       coordByKey = {};
@@ -1786,23 +1766,6 @@ app.get('/api/private/district-overview', (req, res) => {
   } catch (err) {
     console.error('Error in /api/private/district-overview:', err);
     res.status(500).json({ error: 'Failed to get district overview: ' + err.message });
-  }
-});
-
-/**
- * GET /api/private/property-types — List all private property types
- */
-app.get('/api/private/property-types', (req, res) => {
-  try {
-    const types = db.prepare(`
-      SELECT flat_type, COUNT(*) as count
-      FROM transactions
-      WHERE dataset_source = 'URA_PRIVATE' AND flat_type != ''
-      GROUP BY flat_type ORDER BY count DESC
-    `).all();
-    res.json({ property_types: types });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to fetch property types' });
   }
 });
 
@@ -2848,7 +2811,7 @@ app.get('/api/seo/sitemap', (req, res) => {
       });
     }
 
-    // BTO launches — small dataset (~40 projects), no cap needed. lastmod/changefreq here
+    // BTO launches — small dataset (a few hundred projects), no cap needed. lastmod/changefreq here
     // are BTO-specific, NOT the global resale-data `lastmod` above (that reflects resale
     // transaction recency, which is meaningless for launch content). A launch with
     // confirmed HDB application dates uses that date (stable, real); a still-provisional

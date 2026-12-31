@@ -42,7 +42,7 @@ REQUEST_GAP_S = 1.5
 BACKOFF_S = [5, 15, 45, 120]
 
 # Launch → keys (~3-5y) → MOP (5y). Pre-2023 launches carry no waiting_months, so assume
-# the longer end; the server decides actual MOP from lease_commence_date anyway — this
+# the longer end; the server decides actual MOP from the remaining lease (under 95 years) anyway — this
 # cutoff only limits which projects are worth querying.
 DEFAULT_WAIT_MONTHS = 48
 MOP_MONTHS = 60

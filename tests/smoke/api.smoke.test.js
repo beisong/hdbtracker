@@ -37,16 +37,6 @@ describe('GET /api/towns', () => {
   }, TIMEOUT);
 });
 
-describe('GET /api/flat-types', () => {
-  it('returns standard flat types', async () => {
-    const { status, data } = await get('/api/flat-types');
-    expect(status).toBe(200);
-    expect(data.flat_types).toContain('3 ROOM');
-    expect(data.flat_types).toContain('4 ROOM');
-    expect(data.flat_types).toContain('5 ROOM');
-  }, TIMEOUT);
-});
-
 // ─── Area overview ────────────────────────────────────────────────────────────
 describe('GET /api/area-overview', () => {
   it('returns full shape for a known town', async () => {

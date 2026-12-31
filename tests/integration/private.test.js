@@ -98,6 +98,13 @@ describe('GET /api/private/project-overview', () => {
     expect(body.coordinates).toEqual({ lat: 1.4, lng: 103.8 });
   });
 
+  it('gives a 5-year change only for a project with sales that far back and in the last year', async () => {
+    const change = async project => (await request.get('/api/private/project-overview').query({ project })).body.price_trend['5y_change'];
+    expect(await change('LONG COURT')).toBe(50);
+    expect(await change('SKY HABITAT')).toBe(0); // first sale 2024-06; shown as "--"
+    expect(await change('LAPSED COURT')).toBe(0); // no recent sale to compare with
+  });
+
   // Contract: app.js uses coordinates to place the project on the map; missing → no project pin.
   it('returns coordinates for a project that has project_coords', async () => {
     const res = await request.get('/api/private/project-overview?project=SKY+HABITAT');

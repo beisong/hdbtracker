@@ -549,3 +549,50 @@ describe('overlapping searches', () => {
     expect(el('val-price-input').value).toBe('500,000');
   });
 });
+
+describe('private pages: 5-year change and top projects', () => {
+  it('a condo page shows its 5-year change', async () => {
+    API.getPrivateProjectOverview = async () => ({ ...PROJECT, price_trend: { ...TREND, '5y_change': 12.5 } });
+    await search('Sky Habitat');
+    expect(el('trend-5y').innerHTML).toContain('+12.5%');
+  });
+
+  it('a district page lists its top projects, and the next page does not', async () => {
+    API.getDistrictOverview = async () => ({ ...DISTRICT, top_projects: [{ project: 'SKY HABITAT', tx_count: 8 }, { project: "D'LEEDON", tx_count: 5 }] });
+    await search('D11');
+    const html = el('top-projects').innerHTML;
+    expect(html).toContain('SKY HABITAT');
+    expect(html).toContain("value='D\\'LEEDON'");
+    await search('Bedok');
+    expect(el('top-projects').innerHTML).toBe('');
+  });
+});
+
+describe('BTO flats and the room buttons', () => {
+  it.each([
+    ['3-Room / 4-Room (split unrecoverable)', null, ['3 ROOM', '4 ROOM']],
+    ['4-Room / 5-Room (split unrecoverable)', null, ['4 ROOM', '5 ROOM']],
+    ['5-Room Loft', null, ['5 ROOM']],
+    ['3Gen', null, ['5 ROOM']],
+    ['Studio Apartment (Type 1)', null, ['2 ROOM']],
+    ['Unit type unrecoverable', null, ['2 ROOM', '3 ROOM', '4 ROOM', '5 ROOM']],
+    ['2-Room Flexi (Type 1)', '2 ROOM', ['2 ROOM']],
+  ])('%s shows under the right buttons', (bto_label, resale_flat_type, groups) => {
+    expect([...App.roomGroupsOfBto({ bto_label, resale_flat_type })]).toEqual(groups);
+  });
+
+  it('every flat in the records shows under at least one button', () => {
+    const { launches } = require('../../scripts/bto_launches.json');
+    const flats = launches.flatMap(l => l.projects.flatMap(p => p.flats));
+    expect(flats.filter(f => !App.roomGroupsOfBto(f).length)).toEqual([]);
+  });
+
+  it('a comparison with another town says so', () => {
+    const c = { resale_flat_type: '4 ROOM', comps_count: 12, comps_basis: '3000m', comps_towns: ['JURONG WEST', 'BUKIT BATOK'], median_remaining_lease: 65 };
+    expect(App.btoBasisNote(c, 'Tengah')).toBe('Few or no recent 4 room sales in Tengah, so: 12 sales within 3km in Jurong West and Bukit Batok in last 12mo, ~65y lease left');
+    expect(App.btoBasisNote({ comps_count: 9, comps_basis: '1000m', median_remaining_lease: null }, 'Bedok')).toBe('9 sales within 1000m in last 12mo');
+    const near = { comps_count: 7, comps_basis: '2000m', comps_towns: ['BUKIT BATOK'], median_remaining_lease: 60 };
+    expect(App.btoBasisNote(near, 'Tengah')).toBe('7 sales within 2000m in Bukit Batok in last 12mo, ~60y lease left');
+    expect(App.btoBasisNote({ ...near, comps_towns: ['BUKIT BATOK', 'TENGAH'] }, 'Tengah')).toBe('7 sales within 2000m in last 12mo, ~60y lease left');
+  });
+});

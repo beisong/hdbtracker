@@ -576,9 +576,12 @@ const App = {
   /** BTO flat → the group(s) it shows under. Studios count as 2 RM; unsplit "4-Room / 5-Room" rows show under both. */
   roomGroupsOfBto(flat) {
     if (/^Studio/i.test(flat.bto_label)) return ['2 ROOM'];
-    if (/^4-Room \/ 5-Room/i.test(flat.bto_label)) return ['4 ROOM', '5 ROOM'];
     const g = this.roomGroupOfHdb(flat.resale_flat_type);
-    return g ? [g] : [];
+    if (g) return [g];
+    // Older records without a resale type: go by the label ("3-Room / 4-Room (split unrecoverable)", "5-Room Loft")
+    if (/^3Gen/i.test(flat.bto_label)) return ['5 ROOM'];
+    const groups = [...flat.bto_label.matchAll(/(\d)-Room/gi)].map(m => this.roomGroupOfHdb(`${m[1]} ROOM`)).filter(Boolean);
+    return groups.length ? [...new Set(groups)] : Object.keys(this.ROOM_GROUPS); // type unknown: never hide it
   },
 
   /** True when no room button is selected or `group` is one of the selected ones */
@@ -682,8 +685,8 @@ const App = {
     document.getElementById('transactions-section')?.classList.remove('hidden');
     document.getElementById('map-section')?.classList.remove('hidden');
     document.getElementById('percentiles-section')?.classList.remove('hidden');
-    // BTO-only containers — renderBtoResults() refills them after this runs
-    for (const id of ['bto-comparison-container', 'bto-resale-container']) {
+    // Containers only some pages use — those refill them after this runs
+    for (const id of ['bto-comparison-container', 'bto-resale-container', 'top-projects']) {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
     }
@@ -1254,24 +1257,25 @@ const App = {
     `;
 
     // Top projects list
-    const projectsEl = document.getElementById('private-summary-projects');
-    if (data.top_projects && data.top_projects.length > 0) {
-      projectsEl.innerHTML = `
-        <div class="text-xs text-gray-500 mb-2">Top Projects</div>
-        <div class="flex flex-wrap gap-2">
-          ${data.top_projects.slice(0, 8).map(p => `
-            <button onclick="document.getElementById('search-input').value='${p.project.replace(/'/g, "\\'")}';App.search();"
-              class="px-2.5 py-1 rounded-lg bg-purple-100 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 text-purple-700 dark:text-purple-300 text-xs hover:bg-purple-200 dark:hover:bg-purple-500/20 hover:border-purple-300 dark:hover:border-purple-500/40 transition-colors cursor-pointer">
-              ${p.project} <span class="text-purple-500 dark:text-purple-300/50">${p.tx_count}</span>
-            </button>
-          `).join('')}
-        </div>
-      `;
-    } else {
-      projectsEl.innerHTML = '';
-    }
+    document.getElementById('private-summary-projects').innerHTML = this._topProjectsHtml(data.top_projects);
 
     this._mergePrivateSales(data);
+  },
+
+  /** Buttons for the projects with the most sales in 12 months; each opens its project */
+  _topProjectsHtml(projects) {
+    if (!projects?.length) return '';
+    return `
+      <div class="text-xs text-gray-500 mb-2">Top Projects</div>
+      <div class="flex flex-wrap gap-2">
+        ${projects.slice(0, 8).map(p => `
+          <button onclick="document.getElementById('search-input').value='${p.project.replace(/'/g, "\\'")}';App.search();"
+            class="px-2.5 py-1 rounded-lg bg-purple-100 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 text-purple-700 dark:text-purple-300 text-xs hover:bg-purple-200 dark:hover:bg-purple-500/20 hover:border-purple-300 dark:hover:border-purple-500/40 transition-colors cursor-pointer">
+            ${p.project} <span class="text-purple-500 dark:text-purple-300/50">${p.tx_count}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
   },
 
   /** Adds an overview's private sales to the transaction list and map */
@@ -1367,6 +1371,7 @@ const App = {
     const container = document.getElementById('price-type-cards');
     container.innerHTML = '';
     this._renderPrivateTypeCards(container, data.prices_by_type);
+    document.getElementById('top-projects').innerHTML = this._topProjectsHtml(data.top_projects);
 
     // Percentiles
     const pp = data.price_percentiles;
@@ -2045,7 +2050,7 @@ const App = {
     document.getElementById('trend-6m').innerHTML = fmtPct(trend['6m_change']);
     document.getElementById('trend-1y').innerHTML = fmtPct(trend['1y_change']);
     document.getElementById('trend-3y').innerHTML = fmtPct(trend['3y_change']);
-    document.getElementById('trend-5y').innerHTML = '--';
+    document.getElementById('trend-5y').innerHTML = fmtPct(trend['5y_change']);
 
     // Charts — private project only, single line
     Charts.renderTrendChart(null, data.trend_data || []);
@@ -2191,11 +2196,7 @@ const App = {
             ? `$${this.formatNumber(c.resale_median)} <span class="text-gray-400 text-xs">($${this.formatNumber(c.resale_p25)}–$${this.formatNumber(c.resale_p75)})</span>` : '--';
           const discountBadge = c.discount_pct != null
             ? `<span class="${c.discount_pct > 0 ? 'text-green-500' : 'text-red-500'} font-semibold">${c.discount_pct > 0 ? '−' : '+'}${Math.abs(c.discount_pct)}%</span>` : '--';
-          const basisNote = c.comps_basis === 'town'
-            ? `${c.comps_count} sales across ${townLabel} in last 12mo`
-            : c.comps_basis
-            ? `${c.comps_count} sales within ${c.comps_basis} in last 12mo${c.median_remaining_lease ? `, ~${c.median_remaining_lease}y lease left` : ''}`
-            : 'No comparable resale data found';
+          const basisNote = this.btoBasisNote(c, townLabel);
           const hdbQuoted = (data.hdb_quoted_resale || []).find(h => h.resale_flat_type === c.resale_flat_type);
           return `<tr>
             <td class="py-2 pr-2">${label}</td>
@@ -2651,6 +2652,18 @@ const App = {
   // project_coords is keyed per (project, street) — a generic project has one point per street.
   coordKey(project, street) {
     return `${project || ''}|${street || ''}`.toUpperCase();
+  },
+
+  /** Which sales a BTO comparison uses; a new town is compared with the nearest flats in other towns */
+  btoBasisNote({ resale_flat_type: type, comps_basis: basis, comps_count: count, comps_towns: towns, median_remaining_lease: lease }, townLabel) {
+    if (!basis) return 'No comparable resale data found';
+    if (basis === 'town') return `${count} sales across ${townLabel} in last 12mo`;
+    const leaseNote = lease ? `, ~${lease}y lease left` : '';
+    const metres = parseInt(basis);
+    const names = (towns || []).map(t => this._titleCase(t)).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    const elsewhere = names && !towns.some(t => this._titleCase(t) === townLabel); // all of them in other towns
+    if (metres <= 2000) return `${count} sales within ${basis}${elsewhere ? ` in ${names}` : ''} in last 12mo${leaseNote}`;
+    return `Few or no recent ${type.toLowerCase()} sales in ${townLabel}, so: ${count} sales within ${metres / 1000}km in ${names} in last 12mo${leaseNote}`;
   },
 
   // Launch price range of a BTO flat. For many older launches we only have the "from" price.

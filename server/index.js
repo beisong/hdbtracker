@@ -2541,7 +2541,7 @@ function fmtPrice(p) {
   return `$${Math.round(p)}`;
 }
 
-// Launch price range. Many older launches only published a "from" price.
+// Launch price range. For many older launches we only have the "from" price.
 function fmtPriceRange(min, max) {
   if (min && max) return min === max ? fmtPrice(min) : `${fmtPrice(min)}–${fmtPrice(max)}`;
   if (min) return `from ${fmtPrice(min)}`;
@@ -3138,7 +3138,7 @@ app.get('/api/seo/metadata', (req, res) => {
             faqs.push({
               '@type': 'Question',
               name: `Is ${head.display_name} cheaper than resale flats nearby?`,
-              acceptedAnswer: { '@type': 'Answer', text: `Resale ${flatTypeLabel(flats[0].resale_flat_type)} flats in ${townDisplay} have averaged ${fmtPrice(townMedian.avg_price)} in the past 12 months, compared to ${head.display_name}'s BTO price of ${fmtPriceRange(flats[0].price_min, flats[0].price_max)} (excluding grants, full 99-year lease${head.waiting_months ? `, but a ${Math.round(head.waiting_months / 12)}-year wait` : ''}).` },
+              acceptedAnswer: { '@type': 'Answer', text: `Resale ${flatTypeLabel(flats[0].resale_flat_type)} flats in ${townDisplay} have averaged ${fmtPrice(townMedian.avg_price)} in the past 12 months, with ${head.display_name}'s BTO flats priced ${fmtPriceRange(flats[0].price_min, flats[0].price_max)} (excluding grants, full 99-year lease${head.waiting_months ? `, but a ${Math.round(head.waiting_months / 12)}-year wait` : ''}).` },
             });
           }
         }
@@ -3229,8 +3229,9 @@ app.get('/api/seo/metadata', (req, res) => {
       }
     } else if (/^\/hdb\/[^/]+\/[^/]+$/.test(route)) {
       // Town × flat-type page, e.g. /hdb/tampines/4-room
-      const [, townSlug, ftSlug] = route.match(/^\/hdb\/([^/]+)\/([^/]+)$/);
-      const town = slugToTown(townSlug);
+      const [, requestedSlug, ftSlug] = route.match(/^\/hdb\/([^/]+)\/([^/]+)$/);
+      const town = slugToTown(requestedSlug);
+      const townSlug = town && townToSlug(town); // every link uses the clean spelling, whatever was requested
       const flatType = SLUG_TO_FLAT_TYPE[ftSlug];
       if (town && flatType && db) {
         const townDisplay = titleCase(town);
@@ -3258,7 +3259,7 @@ app.get('/api/seo/metadata', (req, res) => {
         const yoyDir = avgPsm && prevPsm ? (avgPsm > prevPsm ? 'up' : avgPsm < prevPsm ? 'down' : 'stable') : null;
         const yoyPct = avgPsm && prevPsm ? Math.round(Math.abs(avgPsm - prevPsm) / prevPsm * 100) : 0;
 
-        meta.canonical = `${SEO_BASE_URL}/hdb/${townToSlug(town)}/${ftSlug}`;
+        meta.canonical = `${SEO_BASE_URL}/hdb/${townSlug}/${ftSlug}`;
 
         if (cnt > 0) {
           meta.title = `${ftLabel} HDB Resale Price in ${townDisplay} ${year} — ${fmtPsf(avgPsm)} | WorthIt`;
@@ -3343,14 +3344,14 @@ app.get('/api/seo/metadata', (req, res) => {
 </section>`;
         } else {
           // No data for this combo — consolidate to the town page to avoid a thin/empty page
-          meta.canonical = `${SEO_BASE_URL}/hdb/${townToSlug(town)}`;
+          meta.canonical = `${SEO_BASE_URL}/hdb/${townSlug}`;
           meta.title = `${ftLabel} HDB Resale Prices in ${townDisplay} | WorthIt`;
           meta.description = `Browse ${ftLabel} HDB resale prices and transaction history in ${townDisplay}, Singapore.`;
         }
       }
     } else if (route.startsWith('/hdb/')) {
-      const slug = route.replace('/hdb/', '');
-      const town = slugToTown(slug);
+      const town = slugToTown(route.replace('/hdb/', ''));
+      const slug = town && townToSlug(town);
       if (town && db) {
         const townDisplay = titleCase(town);
         const monthsAgo12 = monthsAgoStr(12);
@@ -3391,7 +3392,7 @@ app.get('/api/seo/metadata', (req, res) => {
 
         meta.title = `${townDisplay} HDB Resale Price ${new Date().getFullYear()} — ${fmtPsf(avgPsm)} Avg | WorthIt`;
         meta.description = `${townDisplay} HDB resale prices: ${txCount.toLocaleString()} sales in 12 months, avg ${fmtPrice(avgPrice)} (${fmtPsf(avgPsm)})${yoyDir ? `, ${yoyDir} ${yoyPct}% YoY` : ''}. Compare flat types, trends & Deal Scores.`;
-        meta.canonical = `${SEO_BASE_URL}/hdb/${townToSlug(town)}`;
+        meta.canonical = `${SEO_BASE_URL}/hdb/${slug}`;
         meta.og_title = `${townDisplay} HDB Resale Prices — ${fmtPsf(avgPsm)} avg psf`;
         meta.og_description = `${txCount.toLocaleString()} recent HDB transactions in ${townDisplay}.${yoyDir ? ` Prices ${yoyDir} ${yoyPct}% YoY.` : ''}`;
 
@@ -3518,14 +3519,20 @@ app.get('/api/seo/metadata', (req, res) => {
           const primaryFlatType = typeRow?.flat_type;
           const isEC = primaryFlatType === 'EXECUTIVE CONDOMINIUM';
 
-          // An EC can't be resold before its 5-year MOP, so any resale means MOP has passed
+          // An EC can't be resold before its 5-year MOP, so a resale means MOP has passed. Building
+          // takes 2+ years too, so a "resale" under 7 years into the lease (99 - 92) is a bad record.
           const firstResale = isEC ? db.prepare(`
             SELECT month, remaining_lease_years FROM transactions
             WHERE dataset_source = 'URA_PRIVATE' AND project = ? AND type_of_sale = '3'
+              AND (remaining_lease_years IS NULL OR remaining_lease_years <= 92)
             ORDER BY month LIMIT 1
           `).get(project) : null;
           const isMOPReached = !!firstResale;
-          const isNewLaunch = isEC && !isMOPReached;
+          // Neither is set for an EC that is sold out but still inside its MOP
+          const isNewLaunch = isEC && !isMOPReached && !!db.prepare(`
+            SELECT 1 FROM transactions
+            WHERE dataset_source = 'URA_PRIVATE' AND project = ? AND type_of_sale = '1' AND month >= ? LIMIT 1
+          `).get(project, monthsAgoStr(12));
           const mopYear = isMOPReached ? ecMopYear(firstResale) : null;
 
           const propertyLabel = isEC ? 'EC' : 'Condo';
@@ -3602,7 +3609,7 @@ app.get('/api/seo/metadata', (req, res) => {
             ],
           });
 
-          const ecBadge = isEC
+          const ecBadge = isNewLaunch || isMOPReached
             ? `<span style="display:inline-block;padding:2px 8px;background:${isNewLaunch ? '#f59e0b' : '#10b981'};color:white;border-radius:4px;font-size:0.75rem;font-weight:600;margin-left:8px">${isNewLaunch ? 'New EC Launch' : `MOP ${mopYear || 'Reached'}`}</span>`
             : '';
 

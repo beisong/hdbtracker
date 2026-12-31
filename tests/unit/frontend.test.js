@@ -109,9 +109,9 @@ describe('App.formatNumber', () => {
 describe('App.btoPriceRange', () => {
   it('shows both ends', () => expect(App.btoPriceRange({ price_min: 164000, price_max: 201000 })).toBe('$164,000–$201,000'));
   it('shows one price when both ends match', () => expect(App.btoPriceRange({ price_min: 164000, price_max: 164000 })).toBe('$164,000'));
-  it('shows "From" when only the lowest price was published', () => expect(App.btoPriceRange({ price_min: 164000, price_max: null })).toBe('From $164,000'));
-  it('shows "Up to" when only the highest price was published', () => expect(App.btoPriceRange({ price_min: null, price_max: 201000 })).toBe('Up to $201,000'));
-  it('is null when neither was', () => expect(App.btoPriceRange({ price_min: null, price_max: null })).toBeNull());
+  it('shows "From" when only the lowest price is known', () => expect(App.btoPriceRange({ price_min: 164000, price_max: null })).toBe('From $164,000'));
+  it('shows "Up to" when only the highest price is known', () => expect(App.btoPriceRange({ price_min: null, price_max: 201000 })).toBe('Up to $201,000'));
+  it('is null when neither is', () => expect(App.btoPriceRange({ price_min: null, price_max: null })).toBeNull());
 });
 
 // ─── API.getSeoMetadata ────────────────────────────────────────────────────

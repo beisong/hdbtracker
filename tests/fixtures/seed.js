@@ -183,7 +183,8 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
   ];
 
   // Executive condominiums, district 27 (99-year lease, so lease start = sale year - (99 - remaining)):
-  // a 1990s EC, one that reached MOP inside the data window, and one still selling new units
+  // a 1990s EC, one that reached MOP inside the data window, one still selling new units, one sold
+  // out but too young for MOP, and one with a "resale" far too early in its lease to be real
   const ecs = [
     [null,'EXECUTIVE CONDOMINIUM',null,'OLD EC ROAD',null,110,'99-YR LEASEHOLD',74,1000000,9090,'2023-06','URA_PRIVATE','NINETIES EC','27','OCR','3','Strata'],
     [null,'EXECUTIVE CONDOMINIUM',null,'OLD EC ROAD',null,110,'99-YR LEASEHOLD',73,1100000,10000,'2024-08','URA_PRIVATE','NINETIES EC','27','OCR','3','Strata'],
@@ -191,6 +192,9 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     [null,'EXECUTIVE CONDOMINIUM',null,'MID EC ROAD',null,100,'99-YR LEASEHOLD',89,1350000,13500,'2025-02','URA_PRIVATE','MIDLIFE EC','27','OCR','3','Strata'],
     [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',97,1500000,15000,'2024-07','URA_PRIVATE','NEWBORN EC','27','OCR','1','Strata'],
     [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1520000,15200,'2025-01','URA_PRIVATE','NEWBORN EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1400000,14000,'2023-01','URA_PRIVATE','SOLDOUT EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1400000,14000,'2023-02','URA_PRIVATE','MISCODED EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',95,1500000,15000,'2024-06','URA_PRIVATE','MISCODED EC','27','OCR','3','Strata'],
   ];
 
   const insertAll = db.transaction((rows) => {

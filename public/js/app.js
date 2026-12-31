@@ -2070,7 +2070,7 @@ const App = {
       <div class="bg-gray-100 dark:bg-dark-700 rounded-xl border border-orange-500/10 p-3">
         <div class="text-xs text-orange-500 dark:text-orange-300 mb-1">${f.bto_label}</div>
         <div class="text-base font-bold">${this.btoPriceRange(f) || 'Price TBD'}</div>
-        <div class="text-xs text-gray-400 mt-0.5">${f.floor_area_sqm ? `${this.sqmToSqft(f.floor_area_sqm)} sqft` : 'Size not published'}</div>
+        <div class="text-xs text-gray-400 mt-0.5">${f.floor_area_sqm ? `${this.sqmToSqft(f.floor_area_sqm)} sqft` : 'Size not available'}</div>
         <div class="text-xs text-gray-600 dark:text-gray-500 mt-1">${f.units} units</div>
       </div>
     `).join('') : `<p class="text-sm text-gray-400 col-span-full">${data.flats.length ? 'No flats of the selected room type in this project.' : 'Flat details not yet released for this launch.'}</p>`;
@@ -2528,7 +2528,7 @@ const App = {
     return `${project || ''}|${street || ''}`.toUpperCase();
   },
 
-  // Launch price range of a BTO flat. Many older launches only published a "from" price.
+  // Launch price range of a BTO flat. For many older launches we only have the "from" price.
   btoPriceRange({ price_min: min, price_max: max }) {
     if (min && max) return min === max ? `$${this.formatNumber(min)}` : `$${this.formatNumber(min)}–$${this.formatNumber(max)}`;
     if (min) return `From $${this.formatNumber(min)}`;

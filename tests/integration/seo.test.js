@@ -179,6 +179,21 @@ describe('GET /api/seo/metadata', () => {
       expect(title).toContain('New EC Launch');
       expect(content_html).not.toMatch(/has passed its 5-year/);
     });
+
+    it('calls an EC neither new nor past MOP when it is sold out and too young, whatever one early record says', async () => {
+      for (const slug of ['soldout-ec', 'miscoded-ec']) {
+        const { title, content_html } = await page(slug);
+        expect(title + content_html, slug).not.toMatch(/New EC|new Executive Condominium|MOP/);
+        expect(content_html, slug).not.toContain('undefined');
+      }
+    });
+  });
+
+  it('links and breadcrumbs of a room-type page use the clean address too', async () => {
+    for (const route of ['/hdb/BEDOK', '/hdb/BEDOK/4-room']) {
+      const { body } = await request.get('/api/seo/metadata').query({ route });
+      expect(body.json_ld + body.content_html, route).not.toContain('/hdb/BEDOK');
+    }
   });
 
   it('pads short private titles with the district and formats psf with commas', async () => {
@@ -245,6 +260,7 @@ describe('GET /api/seo/metadata — BTO', () => {
     const { body } = await request.get('/api/seo/metadata?route=/bto/punggol-freshview');
     expect(body.content_html).toContain('Is Punggol Freshview cheaper than resale flats nearby?');
     expect(body.content_html).not.toMatch(/0-year wait/);
+    expect(body.content_html).toContain('BTO flats priced $300k–$330k (excluding grants, full 99-year lease).');
   });
 
   it('studio-only /bto/golden-clover explains why there are no resales', async () => {

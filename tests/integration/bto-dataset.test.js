@@ -75,7 +75,7 @@ describe('other SERS replacement projects', () => {
     const { body } = await request.get('/api/seo/metadata?route=/bto/macpherson-blossom');
     expect(body.title).toBe('MacPherson Blossom — 2 Room/3 Room/4 Room/5 Room+ SERS Flats in Geylang (May 2018) | WorthIt');
     expect(body.description).toContain('MacPherson Blossom SERS in Geylang');
-    expect(body.content_html).not.toMatch(/not been released yet|BTO price of|>0 sqft/);
+    expect(body.content_html).not.toMatch(/not been released yet|BTO flats priced|>0 sqft/);
   });
 });
 

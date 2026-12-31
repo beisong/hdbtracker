@@ -140,6 +140,33 @@ describe('GET /api/area-overview', () => {
     expect(types).not.toContain('4 ROOM');
   });
 
+  describe('a postal search beside a town border', () => {
+    // SELEGIE RD 1 is in CENTRAL AREA; two TOA PAYOH blocks are a few streets away
+    const near = 'town=CENTRAL%20AREA&lat=1.333&lng=103.849';
+
+    it('includes the blocks across the border, like /api/nearby-hdb', async () => {
+      const { body } = await request.get(`/api/area-overview?${near}`);
+      const nearby = await request.get('/api/nearby-hdb?lat=1.333&lng=103.849');
+      const blocks = txs => [...new Set(txs.map(t => `${t.town} ${t.block}`))].sort();
+      expect(blocks(body.recent_transactions)).toEqual(['CENTRAL AREA 1', 'TOA PAYOH 10', 'TOA PAYOH 30']);
+      expect(blocks(body.recent_transactions)).toEqual(blocks(nearby.body.transactions));
+      expect(body.recent_transactions.every(t => t.lat && t.lng)).toBe(true);
+      expect(body.town_summary.total_transactions_12m).toBe(3);
+      expect(body.town_summary.median_price).toBe(300000); // 270k, 300k, 400k
+      expect(body.price_percentiles.p50).toBe(300000);
+      expect(body.prices_by_type.map(t => [t.flat_type, t.count])).toEqual([['3 ROOM', 2], ['4 ROOM', 1]]);
+    });
+
+    it('keeps the room filter, and the trend of the block\'s own town', async () => {
+      const town = await request.get('/api/area-overview?town=CENTRAL%20AREA');
+      const { body } = await request.get(`/api/area-overview?${near}`);
+      expect(body.town).toBe('CENTRAL AREA');
+      expect(body.trend_data).toEqual(town.body.trend_data);
+      const filtered = await request.get(`/api/area-overview?${near}&flat_type=4%20ROOM`);
+      expect(filtered.body.recent_transactions.map(t => t.block)).toEqual(['30']);
+    });
+  });
+
   describe('map marker completeness (distance path)', () => {
     // Fixture: blocks 100/200/500/700/900 BEDOK NORTH ST 1 within ~100m of this point
     const NEAR = 'town=BEDOK&lat=1.3251&lng=103.9301';

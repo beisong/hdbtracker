@@ -536,27 +536,36 @@
       "application_start": "2005-09-01",
       "application_end": null,
       "sources": [
-        "https://www.srx.com.sg/hdb/sengkang/fernvale-court-hbfer014"
+        "https://www.srx.com.sg/hdb/sengkang/fernvale-court-hbfer014",
+        "https://sengkangzai.blogspot.com/2012/04/fernvale-court.html"
       ],
-      "_curation_note": "Predates HDB's Oct 2024 Standard/Plus/Prime classification framework AND predates the 2-Room Flexi scheme. Single standalone project. This project's legacy VSF microsite (www.hdb.gov.sg/hdbvsf/eampu09p.nsf/0/05SEPBTOSK_page) has almost no surviving Wayback captures at all (only one 'about0.html' nav page, no price/steps/flats page ever crawled) — the archive coverage thins out sharply for 2005 and earlier, consistent with the pattern the user anticipated when choosing to continue this backfill at full rigor into pre-2010 territory. No press release, news article, or forum thread covering this specific launch could be found despite multiple targeted searches. Only the confirmed total (500 units, matching housingmap.sg) and flat-type composition (3-Room and 4-Room, per a current real-estate listing describing the built development) survive — recorded as a single unrecoverable-split placeholder row (resale_flat_type null) per the established convention, since no per-type breakdown, price, or floor area could be recovered. Application dates also entirely unrecoverable; application_start recorded as 2005-09-01 (first of the housingmap-designated month) purely so status computes 'closed', with no confirmed close date to anchor from — same lowest-confidence approximation tier as Feb 2006's Coralinus (Phase 2).",
+      "_curation_note": "Predates HDB's Oct 2024 Standard/Plus/Prime classification framework AND predates the 2-Room Flexi scheme. Single standalone project. This project's legacy VSF microsite (www.hdb.gov.sg/hdbvsf/eampu09p.nsf/0/05SEPBTOSK_page) has almost no surviving Wayback captures at all (only one 'about0.html' nav page, no price/steps/flats page ever crawled) — the archive coverage thins out sharply for 2005 and earlier, consistent with the pattern the user anticipated when choosing to continue this backfill at full rigor into pre-2010 territory. No press release, news article, or forum thread covering this specific launch could be found despite multiple targeted searches. Only the confirmed total (500 units, matching housingmap.sg) and flat-type composition (3-Room and 4-Room, per a current real-estate listing describing the built development) survive — recorded as a single unrecoverable-split placeholder row (resale_flat_type null) per the established convention, since no per-type breakdown, price, or floor area could be recovered. Application dates also entirely unrecoverable; application_start recorded as 2005-09-01 (first of the housingmap-designated month) purely so status computes 'closed', with no confirmed close date to anchor from — same lowest-confidence approximation tier as Feb 2006's Coralinus (Phase 2). UPDATE 2026-12-31: per-type split, floor areas and prices recovered from a secondary source the owner approved, sengkangzai.blogspot.com (21 Apr 2012, images captioned 'Source: Housing & Development Board'): 128 3-Room (65 sqm internal, $96,000-$117,000 indicative) + 372 4-Room (90 sqm internal, $138,000-$177,000 indicative) = 500, matching the confirmed total. Resale records and 99.co give 69/94 sqm for the same flats; the gap is taken to be internal vs gross floor area (e.g. aircon ledge). Prices are in line with Fernvale Vista (Jul 2006). The blog confirms 'launched in September 2005' but gives no application dates, so application_start stays approximate. Completed Jan 2011 (99.co), which matches the 2011 lease start in the resale data.",
       "projects": [
         {
           "project": "FERNVALE COURT",
           "display_name": "Fernvale Court",
           "town": "SENGKANG",
           "classification": "Non-Mature Town",
-          "location_desc": "Sengkang West Avenue. Price, floor area, unit-type split, and exact application dates unrecoverable.",
+          "location_desc": "Sengkang West Avenue. 5 residential blocks (438A-B, 439A-C; two at 25 storeys, the rest 21). Exact application dates unrecoverable.",
           "lat": 1.391875230875054,
           "lng": 103.8778554056559,
           "waiting_months": null,
           "flats": [
             {
-              "bto_label": "3-Room / 4-Room (split unrecoverable)",
-              "resale_flat_type": null,
-              "floor_area_sqm": null,
-              "units": 500,
-              "price_min": null,
-              "price_max": null
+              "bto_label": "3-Room",
+              "resale_flat_type": "3 ROOM",
+              "floor_area_sqm": 65,
+              "units": 128,
+              "price_min": 96000,
+              "price_max": 117000
+            },
+            {
+              "bto_label": "4-Room",
+              "resale_flat_type": "4 ROOM",
+              "floor_area_sqm": 90,
+              "units": 372,
+              "price_min": 138000,
+              "price_max": 177000
             }
           ],
           "hdb_quoted_resale": []

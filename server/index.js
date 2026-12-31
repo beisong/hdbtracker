@@ -853,6 +853,9 @@ app.get('/api/area-overview', (req, res) => {
     const townUpper = isArea ? null : town.toUpperCase();
     let scopeClause = 'town = ?';
     let scopeParam = townUpper;
+    // Prices and the sales list; the trend and the most popular type always use the whole scope
+    let salesClause = null;
+    let salesParam = null;
     const flatTypeList = (flat_type && flat_type !== 'ALL')
       ? flat_type.toUpperCase().split(',').map(t => t.trim()).filter(Boolean)
       : [];
@@ -884,10 +887,9 @@ app.get('/api/area-overview', (req, res) => {
       if (isSgCoord(latF, lngF)) {
         const blocks = findNearbyHdbBlocks(latF, lngF);
         if (blocks.length > 0) {
-          // Filter by exact (block, street_name) pairs — no cross-street contamination
-          const keys = blocks.map(b => `${b.block}|${b.street_name}`);
-          streetClause = ` AND (block || '|' || street_name) IN (${keys.map(() => '?').join(',')})`;
-          streetParams = keys;
+          // Exactly these blocks, in whichever town they are
+          salesClause = ROWID_CLAUSE;
+          salesParam = hdbRowidsForBlocks(blocks);
           streetNames = [...new Set(blocks.map(b => b.street_name))];
           coordByKey = {};
           for (const b of blocks) coordByKey[`${b.block}|${b.street_name}`] = { lat: b.lat, lng: b.lng };
@@ -897,7 +899,7 @@ app.get('/api/area-overview', (req, res) => {
     }
 
     // Fallback to single street name if no lat/lng or hdb_block_coords returned nothing
-    if (!isArea && streetClause === '' && street) {
+    if (!isArea && !salesClause && street) {
       const matched = findDbStreets(street, townUpper);
       if (matched.length > 0) {
         streetClause = ` AND street_name IN (${matched.map(() => '?').join(',')})`;
@@ -907,6 +909,10 @@ app.get('/api/area-overview', (req, res) => {
       }
     }
 
+    const nearBlocks = isArea || !!salesClause;
+    salesClause ??= scopeClause;
+    salesParam ??= scopeParam;
+
     const latestMonth = db.prepare('SELECT MAX(month) as m FROM transactions').get().m;
 
     // 1+2. Median prices by flat type + town summary (last 12 months) — apply street + flat_type
@@ -915,9 +921,9 @@ app.get('/api/area-overview', (req, res) => {
     let summaryRowsQuery = `
       SELECT flat_type, resale_price, price_per_sqm
       FROM transactions
-      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${salesClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const summaryRowsParams = [scopeParam, monthsAgo12];
+    const summaryRowsParams = [salesParam, monthsAgo12];
     summaryRowsQuery = addFlatClause(summaryRowsQuery, summaryRowsParams);
     if (streetClause) { summaryRowsQuery += streetClause; summaryRowsParams.push(...streetParams); }
     const summaryRows = db.prepare(summaryRowsQuery).all(...summaryRowsParams);
@@ -969,9 +975,9 @@ app.get('/api/area-overview', (req, res) => {
     // 3. Price percentiles — apply street + flat_type filter
     let priceQuery = `
       SELECT resale_price FROM transactions
-      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${salesClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const priceParams = [scopeParam, monthsAgo12];
+    const priceParams = [salesParam, monthsAgo12];
     priceQuery = addFlatClause(priceQuery, priceParams);
     if (streetClause) { priceQuery += streetClause; priceParams.push(...streetParams); }
     priceQuery += ' ORDER BY resale_price ASC LIMIT 10000';
@@ -1056,7 +1062,7 @@ app.get('/api/area-overview', (req, res) => {
 
     // 6. Recent transactions — apply street + flat_type filter
     let recentTransactions;
-    if (streetClause || isArea) {
+    if (streetClause || nearBlocks) {
       // Block-filtered search: latest 3 per block so EVERY block in the radius
       // gets a map marker — plain "newest 200" lets busy blocks crowd out quiet ones.
       let innerQuery = `
@@ -1067,9 +1073,9 @@ app.get('/api/area-overview', (req, res) => {
                  ORDER BY month DESC, resale_price DESC
                ) AS rn
         FROM transactions
-        WHERE ${scopeClause} AND resale_price IS NOT NULL
+        WHERE ${salesClause} AND resale_price IS NOT NULL
       `;
-      const txParams = [scopeParam];
+      const txParams = [salesParam];
       innerQuery = addFlatClause(innerQuery, txParams);
       innerQuery += streetClause;
       txParams.push(...streetParams);
@@ -1289,7 +1295,7 @@ app.get('/api/private/project-overview', (req, res) => {
     `).all(project, monthsAgo60, ...propTypeParam);
 
     // Calculate trend
-    let priceTrend = { '6m_change': 0, '1y_change': 0, '3y_change': 0, direction: 'stable' };
+    let priceTrend = { '6m_change': 0, '1y_change': 0, '3y_change': 0, '5y_change': 0, direction: 'stable' };
     if (trendData.length >= 2) {
       const monthsAgo6 = monthsAgoStr(6);
       const monthsAgo12m = monthsAgoStr(12);
@@ -1302,6 +1308,8 @@ app.get('/api/private/project-overview', (req, res) => {
       priceTrend['6m_change'] = trendPct(recent6m, 'avg_psm');
       priceTrend['1y_change'] = trendPct(recent12m, 'avg_psm');
       priceTrend['3y_change'] = trendPct(recent36m, 'avg_psm');
+      // Not every project sells each year: a 5-year change needs a sale from the first of them and one from the last
+      if (trendData[0].month < monthsAgoStr(48) && recent12m.length) priceTrend['5y_change'] = trendPct(trendData, 'avg_psm');
 
       if (priceTrend['1y_change'] > 2) priceTrend.direction = 'rising';
       else if (priceTrend['1y_change'] < -2) priceTrend.direction = 'falling';
@@ -2308,7 +2316,7 @@ app.get('/api/bto/project-overview', (req, res) => {
       if (blocks.length === 0) return [];
       const keys = blocks.map(b => `${b.block}|${b.street_name}`);
       return db.prepare(`
-        SELECT resale_price, price_per_sqm, remaining_lease_years
+        SELECT town, resale_price, price_per_sqm, remaining_lease_years
         FROM transactions
         WHERE dataset_source != 'URA_PRIVATE' AND resale_price IS NOT NULL
           AND price_per_sqm IS NOT NULL AND flat_type = ? AND month >= ?
@@ -2327,7 +2335,14 @@ app.get('/api/bto/project-overview', (req, res) => {
             AND town = ? AND flat_type = ? AND month >= ?
         `).all(head.town, flatType, monthsAgo12);
         comps_basis = 'town';
+        // A new town (Tengah) has hardly any resales yet: use the nearest flats in other towns
+        for (const radius of comps.length < MIN_COMPS ? [3000, 4000, 5000] : []) {
+          const further = fetchBtoComps(radius, flatType);
+          if (further.length >= MIN_COMPS) { comps = further; comps_basis = `${radius}m`; break; }
+        }
       }
+      const salesPerTown = {};
+      for (const c of comps) if (c.town) salesPerTown[c.town] = (salesPerTown[c.town] || 0) + 1;
       const prices = comps.map(c => c.resale_price);
       const psms = comps.map(c => c.price_per_sqm);
       const leases = comps.map(c => c.remaining_lease_years).filter(l => l != null);
@@ -2340,6 +2355,7 @@ app.get('/api/bto/project-overview', (req, res) => {
         resale_flat_type: flatType,
         comps_count: comps.length,
         comps_basis: comps.length > 0 ? comps_basis : null,
+        comps_towns: Object.keys(salesPerTown).sort((a, b) => salesPerTown[b] - salesPerTown[a]), // most sales first
         resale_median,
         resale_p25: prices.length ? Math.round(percentile(prices, 25)) : null,
         resale_p75: prices.length ? Math.round(percentile(prices, 75)) : null,

@@ -21,6 +21,8 @@
 - **BTO upkeep**: re-run `python scripts/fetch_bto_blocks.py` every few months for projects reaching
   MOP (then an API deploy). Seed new launches with the `seed-bto-launch` skill.
 - **Open bugs**: `FEATURES.md` Appendix B is the only list.
+- **"Split unrecoverable" BTO rows**: Fernvale Court was fixed from a local blog post; others may be fixable the same way
+  (resale data for sizes, local blogs / data.gov.sg "HDB Property Information" for the split).
 - **Repeat every few months**: `node scripts/fetch-streets.js`, `node scripts/fetch-postcodes.js` (its download step has never been
   run), `python scripts/download_ura_data.py --save-coords` after a good local download.
 - **Proposed, not built**: 8 feature ideas (`progress.md` § Feature Ideas); more internal links in bot HTML (town pages → `/compare/` and `/private/`;
@@ -30,8 +32,14 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=47`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=49`; older ones: `git log`)
 
+- **2026-12-31 (v=49)**: PRs #14–#15: map deal colours (freehold/unknown lease tiers), unnamed landed sales titled by street,
+  two-street condos; postal searches cross town borders, condo 5-year change, district top projects, BTO rows with unknown
+  type show under every room button. Fernvale Court (2005-09) split + prices recovered from a blog source.
+- **2026-12-31 (v=48)**: PRs #11–#13 merged and deployed with a data refresh: one canonical per page, EC MOP years,
+  results-page fixes (stale filters, late responses, condo labels), safe HDB rebuild, empty-URA-batch guard; shared BTO names
+  open the newest launch (Jade Spring Phase 2 key now suffixed).
 - **2026-12-29 (v=47)**: 5 SERS replacement projects in the BTO search (SkyParc, SkyOasis, SkyResidence @ Dawson, Dawson Vista,
   MacPherson Blossom); dropdown shows up to 6 BTO projects.
 - **2026-12-24 (v=46)**: repeated landed sales dropped in `download_ura_data.py`; trailing-slash addresses redirect.

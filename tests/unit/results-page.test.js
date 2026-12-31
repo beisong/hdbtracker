@@ -53,7 +53,7 @@ const VALUATION = {
   block_facts: { remaining_lease_years: 70, flat_types: [{ flat_type: '4 ROOM', areas: [90], storey_ranges: [] }] },
 };
 
-let App, API, els, rows, mapCalls, alerts;
+let App, API, ctx, els, rows, mapCalls, alerts, pushed;
 const el = id => (els[id] ||= fakeElement());
 const search = (text, opts) => { el('search-input').value = text; return App.search(opts); };
 
@@ -71,20 +71,24 @@ beforeEach(() => {
     searchPrivateProjects: async () => ({ projects: [{ project: 'SKY HABITAT' }] }),
     getPrivateProjectOverview: async () => PROJECT,
     getNearbyHDB: async () => ({}),
+    getStreetOverview: async () => ({ hdb: { ...TOWN, near_street: { name: 'Bedok North St 1', slug: 'bedok-north-street-1', lines: [] } }, priv: { found: false } }),
+    getBtoProjectOverviewBySlug: async () => ({ found: false, error: 'none' }),
+    getPrivateProjectOverviewBySlug: async () => PROJECT,
     getValuation: async () => VALUATION,
     getSeoMetadata: async () => ({}),
     getStationOverview: async () => ({ hdb: TOWN, priv: { found: false } }),
     getBtoLaunches: async () => ({ launches: [] }),
   };
   const location = { href: 'http://localhost/', pathname: '/', search: '' };
-  const ctx = vm.createContext({
+  pushed = [];
+  ctx = vm.createContext({
     API, console, setTimeout: () => 0, clearTimeout() {}, URLSearchParams, location, navigator: {},
     document: {
       documentElement: fakeElement(), addEventListener() {}, title: '',
       getElementById: el, createElement: fakeElement, querySelector: () => null, querySelectorAll: () => [],
     },
     localStorage: { getItem: () => null, setItem() {} },
-    history: { pushState() {}, replaceState() {} },
+    history: { pushState: (...a) => pushed.push(a[2]), replaceState() {} },
     Charts: { renderTrendChart() {}, renderDistributionChart() {} },
     TransactionMap: { load: async () => {}, loadPreGeocoded() {}, addNearbyHDB() {}, addNearbyProjects: list => mapCalls.push(list) },
     MrtNearest: { load: async () => null, mrtStations: () => [{ name: 'Bedok', lat: 1.32, lng: 103.93 }], label: () => '' },
@@ -260,8 +264,8 @@ describe('/check/<postal>?price= links', () => {
 
   it('a price is not submitted for a postal page that arrives after its own', async () => {
     const slow = deferred();
-    let calls = 0;
-    API.getAreaOverview = () => (calls++ === 0 ? slow.promise : Promise.resolve(TOWN)); // 460002 asks first
+    const resolve = API.resolve;
+    API.resolve = q => (q === '460002' ? slow.promise.then(() => resolve(q)) : resolve(q));
     const other = search('460002');
     await search('460001', { checkPrice: 250000 });
     await flush();
@@ -287,5 +291,308 @@ describe('BTO launch list', () => {
     el('bto-index-section').classList.remove('hidden');
     await search('Bedok');
     expect(el('bto-index-section').classList.contains('hidden')).toBe(true);
+  });
+});
+
+// Only the newest search or link may change the page; a room button belongs to it
+describe('overlapping searches', () => {
+  const title = () => el('town-title').textContent + el('town-title').innerHTML;
+  const press = room => App._pressRoomButton(room);
+  /** Delays the first call of an API method until the returned function is called */
+  const hold = method => {
+    const gate = deferred(), real = API[method];
+    let first = true;
+    API[method] = (...args) => { if (!first) return real(...args); first = false; return gate.promise.then(() => real(...args)); };
+    return gate.resolve;
+  };
+
+  beforeEach(() => {
+    App._renderBtoFiltered = () => {}; App._loadBtoMap = () => {};
+    App._towns = ['BEDOK', 'BISHAN']; App._townsLoaded = true;
+    el('results-section').classList.add('hidden');
+  });
+
+  describe.each([
+    ['a district', 'getDistrictOverview', () => search('D11')],
+    ['a town', 'getAreaOverview', () => search('Bedok')],
+    ['a condo', 'getPrivateProjectOverview', () => search('Sky Habitat')],
+    ['a station', 'getStationOverview', () => search('Bedok MRT')],
+    ['a street', 'getStreetOverview', () => search('x', { street: 'bedok-north-street-1' })],
+    ['a condo link', 'getPrivateProjectOverviewBySlug', () => { ctx.location.pathname = '/private/sky-habitat'; return App.handleUrlRoute(); }],
+    ['the BTO list', 'getBtoLaunches', () => App.renderBtoIndex()],
+    ['a comparison', 'getAreaOverview', () => App.loadCompare(['BEDOK', 'BISHAN'])],
+  ])('a slow answer for %s', (_, method, open) => {
+    it.each([['works', true], ['fails', false]])('that %s changes nothing after a newer search', async (__, works) => {
+      const release = hold(method);
+      if (!works) { const held = API[method]; let n = 0; API[method] = (...a) => (n++ ? held(...a) : held(...a).then(() => { throw new Error('offline'); })); }
+      const older = open();
+      await flush();
+      await search('460001');
+      const before = title(), town = App.currentTown;
+      const url = pushed.length;
+      release();
+      await older;
+      await flush();
+      expect(title()).toBe(before);
+      expect([App.currentTown, App.currentPostalCode, App.pinnedBlock]).toEqual([town, '460001', '1']);
+      expect(el('results-section').classList.contains('hidden')).toBe(false);
+      expect(pushed).toHaveLength(url);
+      expect(alerts).toEqual([]);
+    });
+  });
+
+  it('the search button stays busy until the newest search is done', async () => {
+    const releaseOld = hold('getDistrictOverview'), releaseNew = hold('getAreaOverview');
+    const older = search('D11');
+    const newer = search('Bedok');
+    releaseOld(); await older;
+    expect(el('search-btn').disabled).toBe(true);
+    releaseNew(); await newer;
+    expect(el('search-btn').disabled).toBe(false);
+  });
+
+  it('a room button during a search repeats that search with the new rooms', async () => {
+    await search('Bedok');
+    const release = hold('getDistrictOverview');
+    const older = search('D11');
+    await flush();
+    await press('3 ROOM');
+    release(); await older;
+    expect(App.lastResolvedData.isDistrict).toBe(true);
+    expect([...App.selectedFlatTypes]).toEqual(['3 ROOM']);
+  });
+
+  it('a room button while a link opens leaves the link alone', async () => {
+    await search('Bedok');
+    const release = hold('getPrivateProjectOverviewBySlug');
+    ctx.location.pathname = '/private/sky-habitat';
+    const link = App.handleUrlRoute();
+    await flush();
+    await press('2 ROOM');
+    release(); await link;
+    expect(App.lastResolvedData.isPrivate).toBe(true);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('a /check price survives a room button pressed while the block loads', async () => {
+    const submitted = [];
+    App.submitValuation = () => submitted.push(el('val-price-input').value);
+    const release = hold('getAreaOverview');
+    const check = search('460001', { checkPrice: 685000 });
+    await flush();
+    await press('4 ROOM');
+    release(); await check; await flush();
+    expect(submitted).toEqual(['685000']);
+  });
+
+  describe.each([
+    ['town', 'Bedok', 'getAreaOverview', 1], ['postal', '460001', 'getAreaOverview', 1],
+    ['other postal', '467360', 'getStationOverview', 2], ['MRT', 'Bedok MRT', 'getStationOverview', 2],
+    ['street', 'Bedok North St 1', 'getStreetOverview', 1],
+  ])('room buttons on a %s page', (kind, query, method, at) => {
+    let asked;
+    beforeEach(async () => {
+      await search(query, kind === 'street' ? { street: 'bedok-north-street-1' } : {});
+      asked = [];
+      const real = API[method];
+      API[method] = (...args) => { asked.push(args[at]); return real(...args); };
+    });
+
+    it.each([['empty', ''], ['holding words not searched yet', 'D11']])('reload the page on screen with the search box %s', async (_, box) => {
+      const before = title();
+      el('search-input').value = box;
+      await press('4 ROOM');
+      expect(asked).toEqual(['4 ROOM']);
+      expect(title()).toBe(before);
+      expect(alerts).toEqual([]);
+    });
+
+    it('still do after a search that found nothing', async () => {
+      API.getDistrictOverview = async () => ({ found: false });
+      await search('D99');
+      const before = title();
+      await press('4 ROOM');
+      expect(asked).toEqual(['4 ROOM']);
+      expect(title()).toBe(before);
+    });
+
+    it('go back to the rooms on screen when the reload fails', async () => {
+      const real = API[method];
+      API[method] = async () => { throw new Error('offline'); };
+      await press('4 ROOM');
+      expect([...App.selectedFlatTypes]).toEqual([]);
+      API[method] = real;
+      await press('4 ROOM');
+      expect([...App.selectedFlatTypes]).toEqual(['4 ROOM']);
+    });
+  });
+
+  describe.each([
+    ['finds nothing', () => { API.getDistrictOverview = async () => ({ found: false }); }],
+    ['fails', () => { API.getDistrictOverview = async () => { throw new Error('offline'); }; }],
+  ])('when the newest search %s, the page that was loading still opens', (_, breakD99) => {
+    beforeEach(breakD99);
+
+    it.each([
+      ['a search', 'getAreaOverview', () => search('460001'), () => App.currentPostalCode === '460001'],
+      ['a link', 'getPrivateProjectOverviewBySlug', () => { ctx.location.pathname = '/private/sky-habitat'; return App.handleUrlRoute(); }, () => App.lastResolvedData.isPrivate],
+      ['a town link', 'getAreaOverview', () => { ctx.location.pathname = '/hdb/bedok'; return App.handleUrlRoute(); }, () => App.currentTown === 'BEDOK'],
+      ['the BTO list', 'getBtoLaunches', () => App.renderBtoIndex(), () => !el('bto-index-section').classList.contains('hidden')],
+      ['a comparison', 'getAreaOverview', () => App.loadCompare(['BEDOK', 'BISHAN']), () => !el('compare-section').classList.contains('hidden')],
+    ])('%s', async (__, method, open, opened) => {
+      el('bto-index-section').classList.add('hidden');
+      el('compare-section').classList.add('hidden');
+      const release = hold(method);
+      const older = open();
+      await flush();
+      await search('D99');
+      release();
+      await older;
+      await flush();
+      expect(alerts).toHaveLength(1);
+      expect(opened()).toBe(true);
+      expect(el('search-btn').disabled).toBe(false);
+    });
+  });
+
+  it('a search that finds nothing by itself tries once, whatever opened it', async () => {
+    let tries = 0;
+    API.resolve = async () => { tries++; return { resolved: false, message: 'none' }; };
+    API.searchPrivateProjects = async () => ({ projects: [] });
+    API.searchStreets = async () => ({ streets: [] });
+    API.getPrivateProjectOverviewBySlug = async () => ({ found: false });
+    for (const path of ['/private/nowhere', '/bto/nowhere', '/postal/999999']) {
+      tries = 0;
+      ctx.location.pathname = path;
+      await App.handleUrlRoute();
+      await flush();
+      expect(tries, path).toBe(1);
+    }
+  });
+
+  it.each([
+    ['condo', '/private/sky-habitat', 'getPrivateProjectOverviewBySlug', () => App.lastResolvedData?.isPrivate],
+    ['BTO', '/bto/some-bto', 'getBtoProjectOverviewBySlug', () => App.lastResolvedData?.isBto],
+  ])('a %s link interrupted by a dead link opens at its own address, and the dead link is tried once', async (_, path, method, opened) => {
+    API.resolve = async () => ({ resolved: false, message: 'none' });
+    API.searchPrivateProjects = async () => ({ projects: [] });
+    API.searchStreets = async () => ({ streets: [] });
+    const condo = API.getPrivateProjectOverviewBySlug;
+    API.getPrivateProjectOverviewBySlug = async slug => (slug === 'nowhere' ? { found: false } : condo());
+    API.getBtoProjectOverviewBySlug = async () => ({ project: 'SOME BTO', display_name: 'Some BTO', town: 'BEDOK', status: 'closed', flats: [], launch_label: '' });
+    const release = hold(method);
+    if (method === 'getPrivateProjectOverviewBySlug') { const held = API[method]; API[method] = slug => (slug === 'nowhere' ? condo().then(() => ({ found: false })) : held(slug)); }
+    ctx.location.pathname = path;
+    const link = App.handleUrlRoute();
+    await flush();
+    ctx.location.pathname = '/private/nowhere';
+    await App.handleUrlRoute();
+    release(); await link; await flush();
+    expect(alerts).toHaveLength(1);
+    expect(opened()).toBe(true);
+    expect(pushed.at(-1)).toMatch(path.split('/')[1]);
+  });
+
+  it('repeating a search that finds nothing asks once per press', async () => {
+    let asked = 0;
+    API.getDistrictOverview = async () => { asked++; return { found: false }; };
+    await Promise.all([search('D99'), search('D99'), search('D99')]);
+    await flush();
+    expect(asked).toBe(3);
+  });
+
+  it('going back to the home page cancels what was loading', async () => {
+    const release = hold('getAreaOverview');
+    const older = search('Bedok');
+    await flush();
+    ctx.location.pathname = '/';
+    await App.handleUrlRoute();
+    release(); await older; await flush();
+    expect(App.currentTown).toBeFalsy();
+  });
+
+  it('a comparison that fails to load gets its text back', async () => {
+    await App.loadCompare(['BEDOK', 'BISHAN']);
+    const text = el('compare-subtitle').textContent;
+    API.getAreaOverview = async () => { throw new Error('offline'); };
+    await App.loadCompare(['BEDOK', 'BISHAN', 'YISHUN']);
+    expect(alerts).toHaveLength(1);
+    expect(text).not.toBe('Loading…');
+    expect(el('compare-subtitle').textContent).toBe(text);
+  });
+
+  it('a BTO list that fails to load says so', async () => {
+    API.getBtoLaunches = async () => { throw new Error('offline'); };
+    await App.renderBtoIndex();
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('a room button on the BTO list opens nothing', async () => {
+    await search('Bedok');
+    await App.renderBtoIndex();
+    let asked = 0;
+    API.getAreaOverview = async () => { asked++; return TOWN; };
+    await press('4 ROOM');
+    expect(asked).toBe(0);
+    expect(el('bto-index-section').classList.contains('hidden')).toBe(false);
+  });
+
+  it('of two row prices clicked quickly, the last one opens', async () => {
+    await search('Bedok');
+    const slow = deferred(), of = block => ({ ...VALUATION, subject: { ...VALUATION.subject, block } });
+    API.getValuation = ({ block }) => (block === '1' ? slow.promise : Promise.resolve(of('2')));
+    const first = App.checkLikeThis(hdbTx('1', 400000));
+    await App.checkLikeThis(hdbTx('2', 500000));
+    slow.resolve(of('1'));
+    await first;
+    expect(App._val.subject.block).toBe('2');
+    expect(el('val-price-input').value).toBe('500,000');
+  });
+});
+
+describe('private pages: 5-year change and top projects', () => {
+  it('a condo page shows its 5-year change', async () => {
+    API.getPrivateProjectOverview = async () => ({ ...PROJECT, price_trend: { ...TREND, '5y_change': 12.5 } });
+    await search('Sky Habitat');
+    expect(el('trend-5y').innerHTML).toContain('+12.5%');
+  });
+
+  it('a district page lists its top projects, and the next page does not', async () => {
+    API.getDistrictOverview = async () => ({ ...DISTRICT, top_projects: [{ project: 'SKY HABITAT', tx_count: 8 }, { project: "D'LEEDON", tx_count: 5 }] });
+    await search('D11');
+    const html = el('top-projects').innerHTML;
+    expect(html).toContain('SKY HABITAT');
+    expect(html).toContain("value='D\\'LEEDON'");
+    await search('Bedok');
+    expect(el('top-projects').innerHTML).toBe('');
+  });
+});
+
+describe('BTO flats and the room buttons', () => {
+  it.each([
+    ['3-Room / 4-Room (split unrecoverable)', null, ['3 ROOM', '4 ROOM']],
+    ['4-Room / 5-Room (split unrecoverable)', null, ['4 ROOM', '5 ROOM']],
+    ['5-Room Loft', null, ['5 ROOM']],
+    ['3Gen', null, ['5 ROOM']],
+    ['Studio Apartment (Type 1)', null, ['2 ROOM']],
+    ['Unit type unrecoverable', null, ['2 ROOM', '3 ROOM', '4 ROOM', '5 ROOM']],
+    ['2-Room Flexi (Type 1)', '2 ROOM', ['2 ROOM']],
+  ])('%s shows under the right buttons', (bto_label, resale_flat_type, groups) => {
+    expect([...App.roomGroupsOfBto({ bto_label, resale_flat_type })]).toEqual(groups);
+  });
+
+  it('every flat in the records shows under at least one button', () => {
+    const { launches } = require('../../scripts/bto_launches.json');
+    const flats = launches.flatMap(l => l.projects.flatMap(p => p.flats));
+    expect(flats.filter(f => !App.roomGroupsOfBto(f).length)).toEqual([]);
+  });
+
+  it('a comparison with another town says so', () => {
+    const c = { resale_flat_type: '4 ROOM', comps_count: 12, comps_basis: '3000m', comps_towns: ['JURONG WEST', 'BUKIT BATOK'], median_remaining_lease: 65 };
+    expect(App.btoBasisNote(c, 'Tengah')).toBe('Few or no recent 4 room sales in Tengah, so: 12 sales within 3km in Jurong West and Bukit Batok in last 12mo, ~65y lease left');
+    expect(App.btoBasisNote({ comps_count: 9, comps_basis: '1000m', median_remaining_lease: null }, 'Bedok')).toBe('9 sales within 1000m in last 12mo');
+    const near = { comps_count: 7, comps_basis: '2000m', comps_towns: ['BUKIT BATOK'], median_remaining_lease: 60 };
+    expect(App.btoBasisNote(near, 'Tengah')).toBe('7 sales within 2000m in Bukit Batok in last 12mo, ~60y lease left');
+    expect(App.btoBasisNote({ ...near, comps_towns: ['BUKIT BATOK', 'TENGAH'] }, 'Tengah')).toBe('7 sales within 2000m in last 12mo, ~60y lease left');
   });
 });

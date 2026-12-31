@@ -45,8 +45,8 @@ npm run deploy:frontend # Deploy frontend only (npm test, bump ?v=N, wrangler vi
 ```
 
 ```bash
-npm test                # Run unit + integration tests (468 tests, Vitest + supertest)
-python3 -m pytest tests/python -q  # Python data-script tests (148; needs pip install pytest pyproj)
+npm test                # Run unit + integration tests (542 tests, Vitest + supertest)
+python3 -m pytest tests/python -q  # Python data-script tests (157; needs pip install pytest pyproj)
 npm run test:smoke      # Smoke tests against live worthit-api.fly.dev (19 tests)
 npm run test:smoke-local # Smoke tests against localhost:3000
 ```
@@ -96,7 +96,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **IndexNow** (`scripts/indexnow-ping.js`, chained onto `deploy` / `deploy:frontend`): after each frontend deploy, every sitemap URL is submitted to IndexNow (Bing, Yandex, DuckDuckGo, Naver, Seznam). **`public/a464a4c238872496dcaa8d33718f8e13.txt` must never be deleted** — IndexNow re-validates that key file on every submission and returns `403 SiteVerificationNotCompleted` without it. The script is deliberately non-fatal (logs a warning, exits 0) so a search-engine outage can't block a deploy. Cloudflare's own Crawler Hints toggle (Caching → Configuration) pings IndexNow independently with a separate Cloudflare-managed key; the two don't conflict.
 
-**URL routing**: `history.pushState()` SPA navigation with routes `/hdb/<town-slug>`, `/hdb/<town-slug>/<flat-type>`, `/postal/<code>`, `/district/<code>`, `/private/<project-slug>`, `/bto`, `/bto/<project-slug>`, `/check/<postal>?price=`, `/mrt/<station-slug>`, `/street/<street-slug>`, `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`. `popstate` listener handles back/forward. GA4 `page_view` events fire on each route change.
+**URL routing**: `history.pushState()` SPA navigation with routes `/hdb/<town-slug>`, `/hdb/<town-slug>/<flat-type>`, `/postal/<code>`, `/district/<code>`, `/private/<project-slug>`, `/bto`, `/bto/<project-slug>`, `/check/<postal>?price=`, `/mrt/<station-slug>`, `/street/<street-slug>`, `/compare/<a>-vs-<b>[-vs-<c>][/<flat-type>]`. `popstate` listener handles back/forward. Anything that opens a page must run inside `App._navigate()` and pass its requests through `latest()`, so an older, slower answer can't replace a newer page. When it opens nothing it returns `false`, which reopens the page it interrupted (`/` and `/check` return nothing on purpose: they cancel it), and it ends by calling another navigating method only through `latest.handOver()`. GA4 `page_view` events fire on each route change.
 
 **Units**: DB stores sqm/psm. All display values are converted to sqft/psf via `sqmToSqft()` / `psmToPsf()` helpers in `app.js` (factor: 1 sqm = 10.7639 sqft). DB schema and server SQL are unchanged.
 
@@ -134,13 +134,13 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **Trend charts**: dual-line (blue HDB + purple private) for town/district searches; single line for project search. Y-axis is $/sqft (`avg_psm` converted by `App.psmToPsf`) — size-neutral. Trend % uses 3-month rolling avg at each end of the window.
 
-**Frontend cache busting**: `public/_headers` sets `index.html` to `no-cache, must-revalidate`; JS/CSS to `max-age=31536000, immutable`. `?v=N` query strings on all local `<script>`/`<link>` tags. `npm run deploy` / `deploy:frontend` bump `N` automatically (`scripts/bump-version.js`, which also updates the number below) — don't bump it by hand. After the upload, `scripts/check-live.js` (`npm run check:live`) waits for the rollout and compares every live versioned file with `public/`; if it fails, run `npm run deploy:frontend` again. Don't request `?v=N` files on the live site during a deploy: that is what caches an old file under the new address. Current: `v=47`.
+**Frontend cache busting**: `public/_headers` sets `index.html` to `no-cache, must-revalidate`; JS/CSS to `max-age=31536000, immutable`. `?v=N` query strings on all local `<script>`/`<link>` tags. `npm run deploy` / `deploy:frontend` bump `N` automatically (`scripts/bump-version.js`, which also updates the number below) — don't bump it by hand. After the upload, `scripts/check-live.js` (`npm run check:live`) waits for the rollout and compares every live versioned file with `public/`; if it fails, run `npm run deploy:frontend` again. Don't request `?v=N` files on the live site during a deploy: that is what caches an old file under the new address. Current: `v=49`.
 
 **Light/Dark theme**: `App.initTheme()` / `App.toggleTheme()` toggle `.dark` class on `<html>`. Anti-FOUC inline script reads `localStorage('theme')` before first paint. Map tiles swap between CARTO light/dark. Charts re-render on toggle.
 
 **UI style guide**: `design.md` (repo root) defines the design tokens, component classes, dark-mode and mobile rules — read it before adding or restyling any UI.
 
-**Testing**: 468 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 148 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
+**Testing**: 542 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 157 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
 
 **WAL checkpoint**: always run `PRAGMA wal_checkpoint(TRUNCATE)` on the SQLite DB before uploading to Fly.io. Otherwise data still in the WAL file is silently lost.
 

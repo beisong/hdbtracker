@@ -203,6 +203,12 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-01','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
     [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-02','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
     [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-03','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
+    // Sold over almost five years (the fixture's latest month is 2025-05)
+    [null,'CONDOMINIUM',null,'LONG ROAD',null,100,null,null,1000000,10000,'2020-07','URA_PRIVATE','LONG COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'LONG ROAD',null,100,null,null,1500000,15000,'2025-04','URA_PRIVATE','LONG COURT','26','OCR','3','Strata'],
+    // Last sold more than a year before the latest month
+    [null,'CONDOMINIUM',null,'LONG ROAD',null,100,null,null,1000000,10000,'2020-07','URA_PRIVATE','LAPSED COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'LONG ROAD',null,100,null,null,800000,8000,'2021-05','URA_PRIVATE','LAPSED COURT','26','OCR','3','Strata'],
     // Most sales without a street, and a position saved under a street name no sale uses
     [null,'CONDOMINIUM',null,null,null,100,null,null,1000000,10000,'2025-01','URA_PRIVATE','GAP COURT','26','OCR','3','Strata'],
     [null,'CONDOMINIUM',null,null,null,100,null,null,1000000,10000,'2025-02','URA_PRIVATE','GAP COURT','26','OCR','3','Strata'],

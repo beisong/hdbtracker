@@ -68,6 +68,11 @@ districts, private projects and BTO projects; submit dispatches to the right res
      exact town → **exact BTO key** → word-boundary partial town → `resolved:false`.
    - `type:'bto'` → §10. Town → §2/§3. Unresolved non-postal → private project search (exact name
      else first hit) → §7.
+   - Every way to open a page (search, route, autocomplete pick, `/bto`, compare) runs inside `App._navigate`: only the newest may
+     change the page or `App` state. Requests go through its `latest()`, which stops an older one (`SUPERSEDED`).
+   - Room buttons (`_pressRoomButton` → `_applyRooms`) repeat the search that is loading, else reload the page on screen, whatever
+     is in the search box. If nothing new loads, they go back to the rooms on screen (`_restoreControls`).
+   - When the newest finds nothing or fails, the page it interrupted opens after all.
 4. `findDbStreets` (4-step cascade: raw → compressed → expanded → keyword) is **not** in resolve; it
    runs inside `/api/area-overview` only when lat/lng are missing (§3).
 
@@ -161,11 +166,10 @@ postal code → `lookupPostal` (§1) → the condo's own page, or all sales with
 - 3-per-block applies only when `streetClause` is set; town searches keep newest-200.
 - `/api/area-overview` radius is fixed 500m — if no block is within 500m it **silently falls back to
   the whole town**. Only `/api/nearby-hdb` widens (500→1000→2000m).
-- Radius query still requires `town = <resolved town>` — blocks across a town boundary are
-  excluded. `/api/nearby-hdb` has no town filter, so the list and the nearby markers can disagree.
+- Prices and the sales list use every block within 500m, in any town. The trend and `most_popular_type` stay town-wide.
 - "N nearby transactions" = 12m count; the list (3 per block, any date) can include older sales.
 
-**⚠ Unsure** — Whether excluding cross-town blocks is intended. `nearby_projects` does
+**Note** — `nearby_projects` does
 not apply `NOT_GENERIC_PROJECT`: unnamed sales nearby are shown on purpose, by street name (`map.js`).
 
 ---
@@ -351,7 +355,7 @@ project pin + nearby HDB + nearby projects.
 
 **⚠ Suspected bugs**
 - `projectInfo` selects bare `tenure` under `GROUP BY project` — arbitrary row (`street_name` and `district` are those of the named street with the most sales, `projectStreets`).
-- `#trend-5y` is always "--" on private project pages (district pages show a real 5y change, `app.js`).
+- `5y_change` is 0 ("--") for a project without a sale more than 48 months back and one in the last 12; `3y_change` has no such check.
 - `property_type` param is supported server-side but no UI passes it.
 
 ---
@@ -386,8 +390,8 @@ two-arg `renderTrendChart(hdb, private)`.
 - `/district/9` pushes a second history entry `/district/09`.
 - Only D09 has no HDB towns in `TOWN_TO_DISTRICTS` → no HDB line there.
 
-**⚠ Unsure** — District `top_projects` is fetched but **not rendered** by `renderDistrictResults`
-(verified; only the town panel and bot SEO page show top projects) — intentional or regression?
+- `top_projects` (12m, most sales first) shows the first 8 in `#top-projects` on district pages and on station, street and
+  address pages with only private sales; in the panel on town pages (`_topProjectsHtml`).
 
 ---
 
@@ -434,7 +438,8 @@ HDB + projects), post-MOP resale (§11). All but the header follow the room butt
 **Data flow**
 1. `slugToBtoProject`: exact `townToSlug(display_name || project) === slug`, no fuzzy fallback; miss → 404 → de-slug → `search()`.
 2. Rows `WHERE UPPER(project) = ?`; per distinct `resale_flat_type`: comps 1000m → 2000m → town
-   (12m, `MIN_COMPS = 5`, no lease band, no storey adj.); null lat/lng → straight to town.
+   → 3000/4000/5000m
+   (12m, `MIN_COMPS = 5`, no lease band, no storey adj.); null lat/lng → town only.
    `discount_pct = round((1 − launchMid / resale_median) × 100)`.
 3. Response adds `status`, `hdb_quoted_resale` (memory), `project_resale` (§11).
 4. `renderBtoResults` → `_renderBtoFiltered` (flat cards, comparison rows, units, "Provisional" note)
@@ -447,10 +452,10 @@ HDB + projects), post-MOP resale (§11). All but the header follow the room butt
 - SEO uses `WHERE project = ?` (case-sensitive) vs API `UPPER(project)` — safe while keys are uppercase.
 - Comparison table (1000/2000m, MIN 5) and map markers (`/api/nearby-hdb` 500/1000/2000m) use different block sets.
 - Only the first variant of a flat type is used for the discount.
-- Projects whose `town` has no resale history (18 projects in TENGAH; the local DB has 0 TENGAH
-  resales) fall through to a town basis with 0 comps → no comparison numbers.
-- `roomGroupsOfBto`: Studio → 2 RM; "4-Room / 5-Room" → both 4 and 5. **Rows that vanish under any
-  filter**: "3-Room / 4-Room (split unrecoverable)", null-type "5-Room Loft" and "3Gen", "Unit type unrecoverable".
+- Fewer than 5 sales in the town too (rare flat types, sparse areas): 3000m → 4000m → 5000m. The basis note names the towns
+  (`comps_towns`, `btoBasisNote`).
+- `roomGroupsOfBto`: resale type first, then the label: Studio → 2 RM; "3-Room / 4-Room" → both; 3Gen → 5 RM+. An unknown
+  type shows under every button.
 - BTO price/stat cards *are* filtered (unlike other pages). 4 projects have null lat/lng → map hidden, town basis.
 - `_onResultsShown()` must undo everything `renderBtoResults` changes.
 
@@ -819,22 +824,12 @@ the rest were read in the code, not run.
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 
 **Search and results pages**
-- Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).
-- `#trend-5y` is always "--" on private project pages (§7).
-- District `top_projects` fetched but not rendered in the SPA (§8).
-- **Overlapping searches** (one planned PR, split off from #12: only the newest search may change the page, and a room button
-  applies to that search):
-  - The answer that arrives last takes over the page, even when it belongs to an older search.
-  - On town, postal and MRT pages, room buttons read the search box, not the page on screen: with an empty box they show an
-    alert and the list stays as it was, with unsearched words they open those. Street pages only have the empty-box alert.
-  - On `/bto` after Back, a room button can open the town viewed before.
-  - After two quick clicks on row prices, the slower answer is shown.
+- Postal pages: the trend and "Most Popular" cover the whole town without saying so, beside figures for a 500m circle (§3).
+- Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
+- `/check` price: a room button pressed once the block shows reloads the page without the price (§6).
+- A link that fails to load through Back or Forward leaves the old page under the new address (§1).
 
 **Map**
 - Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).
 - Nearby HDB markers can be outside the visible map on a project page (§7). Seen on `/private/the-canopy` in the test data.
 - Moving quickly between pages can log `_leaflet_pos` errors in the console; the markers are still right.
-
-**BTO**
-- Rows with null/unmapped flat types vanish under any room filter (§10).
-- TENGAH projects get no resale comparison (0 town resales) (§10).

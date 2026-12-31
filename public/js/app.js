@@ -715,6 +715,15 @@ const App = {
     this.applyTransactionFilters();
   },
 
+  /** What an empty list says. "Clear filters" can't undo the room buttons, so it isn't offered when only they are in the way. */
+  _emptyListHtml() {
+    const filtered = ['tx-search', 'tx-filter-type', 'tx-filter-storey', 'tx-filter-lease'].some(id => document.getElementById(id).value);
+    if (this.selectedFlatTypes.size && !filtered) {
+      return `No ${[...this.selectedFlatTypes].sort().map(g => this.roomLabel(g)).join(' + ')} sales in this list<br>Pick another room type, or All, at the top of the page`;
+    }
+    return 'No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button>';
+  },
+
   initTheme() {
     const isDark = document.documentElement.classList.contains('dark');
     this.updateThemeIcons(isDark);
@@ -747,7 +756,6 @@ const App = {
    * checkPrice: run the price check for this asking price once the block has loaded.
    */
   async search({ street = null, checkPrice = null } = {}) {
-    this._pendingCheckPrice = checkPrice; // a price left over from a failed /check link is dropped
     const input = document.getElementById('search-input').value.trim();
     if (!input) { this.showAlert('Please enter a town name, postal code, or project name.'); return; }
 
@@ -871,7 +879,7 @@ const App = {
       const searchLng = isPostalCode ? resolved.lng : null;
       const data = await API.getAreaOverview(resolved.town, this._getFlatTypeParam(), this.currentStreet, searchLat, searchLng);
       const addressInfo = resolved.address ? ` (${resolved.address})` : '';
-      this.renderResults(data, addressInfo);
+      this.renderResults(data, addressInfo, checkPrice);
 
     } catch (err) {
       console.error('Search error:', err);
@@ -967,7 +975,7 @@ const App = {
     return null;
   },
 
-  renderResults(data, addressInfo) {
+  renderResults(data, addressInfo, checkPrice = null) {
     const area = this._searchedArea();
     // GA4 Event 2: view_results
     this.track('view_results', {
@@ -1077,7 +1085,7 @@ const App = {
     if (area) return; // _renderArea() adds the private sales
 
     // Postal searches know the exact block — offer the asking-price check
-    if (this.currentPostalCode) this.loadValuationCard({ postal: this.currentPostalCode }, {}, 'postal_search');
+    if (this.currentPostalCode) this.loadValuationCard({ postal: this.currentPostalCode }, {}, 'postal_search', checkPrice);
 
     const resolved = this.lastResolvedData;
     if (resolved && resolved.lat && resolved.lng) {
@@ -1124,9 +1132,10 @@ const App = {
     const districts = this.TOWN_TO_DISTRICTS[town];
     if (!districts || districts.length === 0) return;
 
+    const view = this._viewId;
     try {
       const data = await API.getDistrictSummary(districts);
-      if (this.currentTown !== town) return; // user moved on while this loaded
+      if (this._viewId !== view) return; // user moved on, or searched this town again, while this loaded
       if (data.found) {
         this.renderPrivateSummary(data);
       }
@@ -1450,6 +1459,7 @@ const App = {
     }
 
     this.renderTransactionsTable(filtered);
+    return filtered.length;
   },
 
   renderTransactionsTable(transactions) {
@@ -1462,8 +1472,8 @@ const App = {
     cardsContainer.innerHTML = '';
 
     if (!transactions || transactions.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-gray-500 text-sm">No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button></td></tr>`;
-      cardsContainer.innerHTML = `<div class="text-center text-gray-500 py-8 text-sm">No transactions match your filters<br><button onclick="App.clearTransactionFilters()" class="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-500/10 text-brand-500 hover:bg-brand-500/20 transition-colors">Clear filters</button></div>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-gray-500 text-sm">${this._emptyListHtml()}</td></tr>`;
+      cardsContainer.innerHTML = `<div class="text-center text-gray-500 py-8 text-sm">${this._emptyListHtml()}</div>`;
       return;
     }
 
@@ -1495,6 +1505,9 @@ const App = {
       }
       return `<span class="inline-block w-2 h-2 rounded-full shrink-0 mt-0.5" style="background:${color}" title="Deal score vs similar ${type} flats"></span>`;
     };
+
+    // On a project's own page every row is private, and the badge would push out the bedroom estimate
+    const showBadge = tx => tx.is_private && !this.lastResolvedData?.isPrivate;
 
     const mobileCards = [];
     // Nearest-MRT line on mobile cards (hidden until stations load / when coords are unknown)
@@ -1529,7 +1542,7 @@ const App = {
           </a>
         </td>
         <td class="py-2.5 pr-2 text-xs">
-          ${tx.is_private ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs mr-1">🏢</span>' : ''}
+          ${showBadge(tx) ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs mr-1">🏢</span>' : ''}
           <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}" title="${this.displayType(tx.flat_type)}">${this.displayType(tx.flat_type, true)}</span>
           ${tx.is_freehold !== undefined ? `<span class="ml-1 text-purple-600 dark:text-purple-300 text-xs">~${this.estimateBedrooms(tx.floor_area_sqm, tx.flat_type)}</span>` : ''}
         </td>
@@ -1564,7 +1577,7 @@ const App = {
           <span class="flex items-center gap-1.5 text-xs text-gray-400">${_dealDot(tx.price_per_sqm, tx.flat_type || 'UNKNOWN')}$${this.formatNumber(this.psmToPsf(tx.price_per_sqm))}/sqft</span>
         </div>
         <div class="flex items-center gap-2 mt-2 text-xs text-gray-400 flex-wrap">
-          ${tx.is_private ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs">🏢 Private</span>' : ''}
+          ${showBadge(tx) ? '<span class="px-1 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs">🏢 Private</span>' : ''}
           <span class="px-1.5 py-0.5 rounded ${tx.is_private ? 'bg-purple-100 dark:bg-purple-500/10 text-purple-700 dark:text-purple-200' : 'bg-gray-200 dark:bg-dark-600/50 text-gray-600 dark:text-gray-300'}">${this.displayType(tx.flat_type)}</span>
           ${tx.is_freehold !== undefined ? `<span class="text-purple-600 dark:text-purple-300">~${this.estimateBedrooms(tx.floor_area_sqm, tx.flat_type)}</span>` : ''}
           <span>·</span>
@@ -1643,12 +1656,10 @@ const App = {
   /**
    * Fetch block facts and show the card.
    * lookup: { postal } or { block, street }; presel: { flat_type, area, storey } from a transaction row.
+   * checkPrice: asking price to check straight away.
    */
-  async loadValuationCard(lookup, presel = {}, source = 'postal_search') {
+  async loadValuationCard(lookup, presel = {}, source = 'postal_search', checkPrice = null) {
     const sec = document.getElementById('valuation-section');
-    // Used up here whatever happens next, so it can't be submitted later for another block
-    const pendingPrice = this._pendingCheckPrice;
-    this._pendingCheckPrice = null;
     const view = this._viewId;
     try {
       const data = await API.getValuation(lookup);
@@ -1676,8 +1687,8 @@ const App = {
       this.track('valuation_open', { source });
 
       // /check/<postal>?price=... deep link — auto-run once facts are in
-      if (pendingPrice) {
-        document.getElementById('val-price-input').value = String(pendingPrice);
+      if (checkPrice) {
+        document.getElementById('val-price-input').value = String(checkPrice);
         setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
         this.submitValuation();
       }
@@ -1762,6 +1773,7 @@ const App = {
   async submitValuation() {
     if (!this._val) return;
     const val = this._val;
+    const view = this._viewId;
     const price = this.parsePrice(document.getElementById('val-price-input').value);
     if (!price || price < 50000 || price > 5000000) {
       this.showToast('Enter a price between $50k and $5m');
@@ -1776,7 +1788,7 @@ const App = {
       if (this._val.selArea) params.area_sqm = this._val.selArea;
       if (this._val.selStorey) params.storey_range = this._val.selStorey;
       const data = await API.getValuation(params);
-      if (this._val !== val) return; // another page or block since
+      if (this._viewId !== view || this._val !== val) return; // another page or block since
       const valRes = document.getElementById('val-result');
       if (!data.found || !data.valuation) {
         valRes.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400">${data.valuation_message || data.message || 'Could not estimate a fair value for this flat.'}</p>`;

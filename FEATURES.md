@@ -840,6 +840,13 @@ the rest were read in the code, not run.
 - Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).
 - `#trend-5y` is always "--" on private project pages (§7).
 - District `top_projects` fetched but not rendered in the SPA (§8).
+- **Overlapping searches** (one planned PR, split off from #12: only the newest search may change the page, and a room button
+  applies to that search):
+  - The answer that arrives last takes over the page, even when it belongs to an older search.
+  - On town, postal and MRT pages, room buttons read the search box, not the page on screen: with an empty box they show an
+    alert and the list stays as it was, with unsearched words they open those. Street pages only have the empty-box alert.
+  - On `/bto` after Back, a room button can open the town viewed before.
+  - After two quick clicks on row prices, the slower answer is shown.
 
 **Map**
 - Freehold falls in the oldest lease tier, skewing colours (§4).

@@ -53,7 +53,7 @@ const VALUATION = {
   block_facts: { remaining_lease_years: 70, flat_types: [{ flat_type: '4 ROOM', areas: [90], storey_ranges: [] }] },
 };
 
-let App, API, els, rows, mapCalls;
+let App, API, els, rows, mapCalls, alerts;
 const el = id => (els[id] ||= fakeElement());
 const search = (text, opts) => { el('search-input').value = text; return App.search(opts); };
 
@@ -62,8 +62,9 @@ beforeEach(() => {
   mapCalls = [];
   API = {
     resolve: async q => (q === 'BROKEN' ? Promise.reject(new Error('offline'))
+      : q === '467360' ? { resolved: true, type: 'address', input: q, address: '311 NEW UPPER CHANGI ROAD', lat: 1.32, lng: 103.93 }
       : /^\d{6}$/.test(q) ? { resolved: true, type: 'hdb', town: 'BEDOK', lat: 1.3, lng: 103.9, address: '1 BEDOK NORTH ST 1' }
-        : q === 'Bedok' ? { resolved: true, type: 'hdb', town: 'BEDOK' } : { resolved: false }),
+        : q.toUpperCase() === 'BEDOK' ? { resolved: true, type: 'hdb', town: 'BEDOK' } : { resolved: false }),
     getAreaOverview: async () => TOWN,
     getDistrictOverview: async () => DISTRICT,
     getDistrictSummary: async () => ({ found: false }),
@@ -72,6 +73,8 @@ beforeEach(() => {
     getNearbyHDB: async () => ({}),
     getValuation: async () => VALUATION,
     getSeoMetadata: async () => ({}),
+    getStationOverview: async () => ({ hdb: TOWN, priv: { found: false } }),
+    getBtoLaunches: async () => ({ launches: [] }),
   };
   const location = { href: 'http://localhost/', pathname: '/', search: '' };
   const ctx = vm.createContext({
@@ -84,7 +87,7 @@ beforeEach(() => {
     history: { pushState() {}, replaceState() {} },
     Charts: { renderTrendChart() {}, renderDistributionChart() {} },
     TransactionMap: { load: async () => {}, loadPreGeocoded() {}, addNearbyHDB() {}, addNearbyProjects: list => mapCalls.push(list) },
-    MrtNearest: { load: async () => null, mrtStations: () => [], label: () => '' },
+    MrtNearest: { load: async () => null, mrtStations: () => [{ name: 'Bedok', lat: 1.32, lng: 103.93 }], label: () => '' },
   });
   ctx.window = ctx;
   vm.runInContext(APP_SRC + '\nglobalThis.App = App;', ctx);
@@ -92,7 +95,8 @@ beforeEach(() => {
   rows = null;
   App.renderTransactionsTable = list => { rows = list; };
   App._showCompareButton = () => {};
-  App.showAlert = () => {};
+  alerts = [];
+  App.showAlert = msg => alerts.push(msg);
   App.setupTransactionFilters();
 });
 
@@ -118,6 +122,29 @@ describe('transaction filters', () => {
     expect(rows.map(tx => tx.resale_price)).toEqual([500000, 400000]);
     expect(el('tx-count').textContent).toBe('(2 of 2)');
     expect(el('tx-search').listeners.input).toHaveLength(1);
+  });
+});
+
+describe('an empty list', () => {
+  const press = room => { App.selectedFlatTypes.clear(); App.selectedFlatTypes.add(room); App.applyTransactionFilters(); };
+
+  it('names the room type when that is what emptied it, and offers no "Clear filters"', async () => {
+    await search('Sky Habitat'); // its one flat counts as 2 RM
+    press('5 ROOM');
+    expect(rows).toHaveLength(0);
+    expect(App._emptyListHtml()).toContain('No 5 Room+ sales in this list');
+    expect(App._emptyListHtml()).not.toContain('Clear filters');
+  });
+
+  it('offers "Clear filters" while a table filter is set, which keeps the room type', async () => {
+    await search('Sky Habitat');
+    press('2 ROOM');
+    el('tx-search').value = 'NOTHING MATCHES THIS';
+    App.applyTransactionFilters();
+    expect(App._emptyListHtml()).toContain('Clear filters');
+    App.clearTransactionFilters();
+    expect(rows).toHaveLength(1);
+    expect([...App.selectedFlatTypes]).toEqual(['2 ROOM']);
   });
 });
 
@@ -162,6 +189,37 @@ describe('responses that arrive after the user moved on', () => {
     expect(mapCalls).toEqual([]);
   });
 
+  it.each([
+    ['the BTO list', () => App.renderBtoIndex()],
+    ['a town comparison', () => App.renderCompareResults([TOWN, { ...TOWN, town: 'BISHAN' }])],
+  ])('a late price check does not change the address of %s', async (_, open) => {
+    await search('460001');
+    await flush();
+    const late = deferred();
+    API.getValuation = () => late.promise;
+    const urls = [];
+    App._pushCheckUrl = price => urls.push(price);
+    App.renderValuationResult = () => {};
+    el('val-price-input').value = '310000';
+    const check = App.submitValuation();
+    await open();
+    late.resolve({ found: true, valuation: { deal_score: 50 } });
+    await check;
+    expect(urls).toEqual([]);
+  });
+
+  it('private sales are listed once when the same town is searched twice', async () => {
+    const answers = [deferred(), deferred()];
+    let n = 0;
+    API.getDistrictSummary = () => answers[n++].promise;
+    await search('Bedok');
+    await search('Bedok');
+    const summary = { found: true, summary: DISTRICT.summary, top_projects: [], recent_transactions: DISTRICT.recent_transactions };
+    answers.forEach(a => a.resolve(summary));
+    await flush();
+    expect(rows).toHaveLength(3); // 2 HDB + 1 private
+  });
+
   it('nearby projects are added when the user stays on the page', async () => {
     API.getNearbyHDB = async () => ({ nearby_projects: [{ project: 'SKY HABITAT' }] });
     await search('460001');
@@ -185,6 +243,33 @@ describe('/check/<postal>?price= links', () => {
     await search('460001');
     await flush();
     expect(submitted).toEqual([]);
+  });
+
+  it('a price from a failed link is not submitted for a row clicked on the page still showing', async () => {
+    await search('Bedok');
+    await search('BROKEN', { checkPrice: 685000 });
+    await App.checkLikeThis(hdbTx('2', 500000));
+    expect(submitted).toEqual([]);
+  });
+
+  it('a price for an address that is not an HDB block is not submitted for a row clicked there', async () => {
+    await search('467360', { checkPrice: 600000 });
+    await App.checkLikeThis(hdbTx('2', 500000));
+    expect(submitted).toEqual([]);
+  });
+
+  it('a price is not submitted for a postal page that arrives after its own', async () => {
+    const slow = deferred();
+    let calls = 0;
+    API.getAreaOverview = () => (calls++ === 0 ? slow.promise : Promise.resolve(TOWN)); // 460002 asks first
+    const other = search('460002');
+    await search('460001', { checkPrice: 250000 });
+    await flush();
+    expect(submitted).toEqual(['250000']);
+    slow.resolve(TOWN);
+    await other;
+    await flush();
+    expect(submitted).toEqual(['250000']);
   });
 
   it('a price is dropped when its block has no price-check data', async () => {

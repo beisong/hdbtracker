@@ -2692,8 +2692,7 @@ const App = {
     if (!item) return;
     document.getElementById('search-input').value = item.value;
     this.hideAc();
-    // BTO picks open by exact slug: the label is the display_name, which can differ from the
-    // project key /api/resolve exact-matches ("Jade Spring @ Yishun (Phase 2)" vs "JADE SPRING @ YISHUN").
+    // BTO picks open by exact slug: the label is the display_name, not the project key /api/resolve matches.
     // Track only on success — on a miss, search() fires its own 'search' event (no double count).
     if (item.type === 'bto' && item.slug && await this._openBtoBySlug(item.slug)) {
       this.track('search', { search_type: 'bto', query: item.value });

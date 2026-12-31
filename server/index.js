@@ -622,9 +622,12 @@ app.get('/api/resolve', async (req, res) => {
       // resolve as town SEMBAWANG). EXACT match only — no LIKE/partial BTO match
       // here, to avoid "SEMBAWANG" accidentally matching "SEMBAWANG PORTICO".
       // Partial BTO discovery happens via autocomplete (/api/bto/projects) instead.
+      // A name used by two launches has a suffix, "THE CORIS (PHASE 2)": without it, the newest opens.
       const btoMatch = db.prepare(`
-        SELECT project, display_name, town FROM bto_projects WHERE UPPER(project) = ? LIMIT 1
-      `).get(inputUpper);
+        SELECT project, display_name, town FROM bto_projects
+        WHERE UPPER(project) = @name OR UPPER(SUBSTR(project, 1, LENGTH(@name) + 2)) = @name || ' ('
+        ORDER BY UPPER(project) = @name DESC, launch_id DESC LIMIT 1
+      `).get({ name: inputUpper });
       if (btoMatch) {
         return res.json({ resolved: true, input, type: 'bto', project: btoMatch.project, display_name: btoMatch.display_name, town: btoMatch.town });
       }

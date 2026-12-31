@@ -93,10 +93,10 @@ describe('GET /api/bto/project-overview?slug= (exact deep-link lookup)', () => {
     expect(res.body.flats).toHaveLength(1);
   });
 
-  it('resolves via display_name when it differs from the project key ("@" key, Phase 2 label)', async () => {
+  it('resolves the other launch of the same name', async () => {
     const res = await request.get('/api/bto/project-overview?slug=jade-spring-yishun-phase-2');
     expect(res.status).toBe(200);
-    expect(res.body.project).toBe('JADE SPRING @ YISHUN');
+    expect(res.body.project).toBe('JADE SPRING @ YISHUN (PHASE 2)');
     expect(res.body.display_name).toBe('Jade Spring @ Yishun (Phase 2)');
   });
 

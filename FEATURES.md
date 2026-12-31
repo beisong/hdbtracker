@@ -527,8 +527,8 @@ the in-memory JSON.
   `HDB_QUOTED_RESALE` and `BTO_PROJECT_BLOCKS` — they can disagree until the next nightly rebuild.
 - BTO rows never go into `transactions`. `resale_flat_type` and `town` must exactly match `transactions` values (or be null).
 - Never scrape `homes.hdb.gov.sg`.
-- Schema rule broken: reused names must suffix **both** keys, but 2008-03 `JADE SPRING @ YISHUN` has
-  no suffix while its 2007-12 twin is `JADE SPRING @ YISHUN (PHASE 1)` (display name says Phase 2).
+- Schema rule broken: reused names must suffix **both** keys, but 2007-11 `SEGAR MEADOWS` has no suffix.
+  Typing a shared name without its suffix opens the newest launch (`/api/resolve`); `SEGAR MEADOWS` opens 2007-11.
 
 **⚠ Unsure** — `.html` / `.jpg` files in `bto_launches_info/` don't follow the documented naming; not checked against the skill.
 
@@ -673,14 +673,14 @@ nightly workflow; server fallback `seedHdbBlockCoords` / `seedBtoProjects` at st
 `#` comment line first).
 
 **Data flow** — Page `datastore_search` (retries; `success:false` = error) → short count / missing
-total → `sys.exit(1)` **before** touching the DB → `create_database` deletes old DB, creates
+total → `sys.exit(1)` **before** touching the DB → `create_database` builds `resale.db.building.db`: creates
 `transactions` + indexes, inserts (`dataset_source='primary_2017_2026'`) → CSV block coords
-(`INSERT OR IGNORE`) → OneMap for missing blocks (0.4s gap) → drop+recreate `bto_projects` → `PRAGMA optimize`.
+(`INSERT OR IGNORE`) → OneMap for missing blocks (0.4s gap) → drop+recreate `bto_projects` → `PRAGMA optimize` → swapped in for the old DB.
 
 **Invariants / gotchas**
-- Fail-loudly covers only the download phase; once `create_database` starts the old DB is already
-  deleted, so a later exception leaves a partial DB (still exits non-zero).
-- HDB geocoding has no time budget (URA has 600s) — could push the 30-min workflow limit.
+- The old DB is replaced only when the new one is complete; a failure at any step leaves it as it was
+  (except changes still in its `-wal` file, if the final rename itself fails).
+- HDB geocoding stops after `GEOCODE_BUDGET_SECS = 300` (URA has 600s; the workflow's limit is 30 min).
 - Server-side seeds run only when the table is missing; the JS CSV parser is naive (fine for today's CSV).
 
 ---
@@ -710,7 +710,7 @@ untouched) → add columns / migrate → one transaction: DELETE all URA rows, i
   Identical condo sales are real separate units, so never dedupe row by row.
 - `parse_tenure`: freehold → null lease; leasehold → remaining at sale year, clamped ≥0.
 - Generic names span hundreds of streets — hence the `(project, street_name)` key.
-- No short-count check for URA (no total to compare).
+- No short-count check for URA (no total to compare); a batch without any sales counts as failed.
 - `server/index.js` (`URA_ACCESS_KEY`, `uraToken`, `uraTokenExpiry`) are dead code (verified).
 
 ---
@@ -735,7 +735,6 @@ run), `scripts/deploy-frontend.js`, `scripts/bump-version.js`, `Dockerfile`, `.d
 **Invariants / gotchas**
 - `deploy:data` hard-codes machine id `e7845746c2d918`.
 - `bump-version` edits `index.html` + `CLAUDE.md` before deploy steps that may fail (harmless skipped number).
-- `deploy-frontend.js` exits `result.status ?? 0` — a signal-killed wrangler reports success.
 - `/api/status` and `POST /api/feedback` sit before the DB guard; other `/api/*` → 503 without a DB.
   `/api/status` always returns HTTP 200 and exposes `db_path`.
 - Workflow Node 24 vs Docker Node 20.
@@ -817,10 +816,10 @@ The only bug list: add new ones here; when one is fixed, delete it here and in t
 the rest were read in the code, not run.
 
 **Data**
-- An empty URA batch would pass both nightly guards (§18, §19): `Status: Success` with no `Result` is accepted, and losing one of
-  batches 1, 2 or 4 still leaves more than 100k URA rows. Never observed.
-- HDB rebuild deletes the DB before fallible steps; HDB geocoding has no time budget (§17).
-- 2008-03 `JADE SPRING @ YISHUN` key lacks the required suffix (§12).
+- 2007-11 `SEGAR MEADOWS` lacks the required suffix (§12). Adding it changes its address, `/bto/segar-meadows`, so it needs a
+  redirect.
+- Launches that share a name (Coralinus, Fernvale Vista, Jade Spring @ Yishun, Segar Meadows, The Coris) also share blocks in
+  `bto_project_blocks.json`, so their pages show each other's resales (§11).
 - No map position: HDB blocks 464B Clementi Ave 1, 34 and 42A Margaret Dr, and one landed sale filed under
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 
@@ -845,9 +844,6 @@ the rest were read in the code, not run.
 **BTO**
 - Rows with null/unmapped flat types vanish under any room filter (§10).
 - TENGAH projects get no resale comparison (0 town resales) (§10).
-
-**Deploy**
-- `deploy-frontend.js` exits 0 when wrangler is killed by a signal (§19); `check-live.js` now catches the result.
 
 **Dead code** — `server/index.js`: `URA_ACCESS_KEY`, `uraToken`, `uraTokenExpiry`; `/api/flat-types` and `/api/private/property-types`
 (no frontend caller). `api.js`: `getPrivatePropertyTypes`, `getSeoSitemap`. `map.js`: `highlightProject`. `charts.js`: `_lastTrendData`,

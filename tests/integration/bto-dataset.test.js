@@ -54,6 +54,27 @@ describe('SkyParc @ Dawson (SERS replacement project, not a BTO exercise)', () =
 });
 
 // Unit totals are HDB's own per-block counts (data.gov.sg "HDB Property Information")
+describe('names used by two launches', () => {
+  it('all carry a suffix, so no key is just the shared name', () => {
+    const { launches } = require('../../scripts/bto_launches.json');
+    const names = launches.flatMap(l => l.projects.map(p => p.project));
+    const shared = new Set(names.filter(n => n.endsWith(')')).map(n => n.replace(/ \([^()]*\)$/, '')));
+    // Known exception: renaming it would change its public address (FEATURES.md Appendix B)
+    expect(names.filter(n => shared.has(n))).toEqual(['SEGAR MEADOWS']);
+    const blocks = Object.keys(require('../../scripts/bto_project_blocks.json').projects);
+    expect(blocks.filter(n => !names.includes(n))).toEqual([]);
+  });
+
+  it.each([
+    ['Jade Spring @ Yishun', 'JADE SPRING @ YISHUN (PHASE 2)'],
+    ['the coris', 'THE CORIS (PHASE 2)'],
+    ['The Coris (Phase 1)', 'THE CORIS (PHASE 1)'],
+  ])('typing "%s" opens %s', async (q, project) => {
+    const { body } = await request.get('/api/resolve').query({ q });
+    expect(body).toMatchObject({ resolved: true, type: 'bto', project });
+  });
+});
+
 describe('other SERS replacement projects', () => {
   it.each([
     ['Dawson Vista', 'dawson-vista', 'June 2014 SERS', 242],

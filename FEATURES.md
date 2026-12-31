@@ -287,8 +287,8 @@ ranges, estimated remaining lease) pre-fill chips.
   `_renderValChips`, `submitValuation`, `renderValuationResult`, `_pushCheckUrl`, `checkLikeThis`.
 
 **Data flow**
-1. Opened by postal search, an HDB row price or 💰 button (`checkLikeThis`), or `/check/<postal>?price=` (sets
-   `_pendingCheckPrice`, then `search()`).
+1. Opened by postal search, an HDB row price or 💰 button (`checkLikeThis`), or `/check/<postal>?price=` (calls
+   `search({ checkPrice })`; every new search drops an unused price).
 2. No price → subject block from `hdb_block_coords` → all block HDB tx → lease now = the newest tx
    **that has lease data** (`remaining_lease_years != null`) minus months since it (vs
    `MAX(month)` of the whole table) → block facts.
@@ -308,9 +308,6 @@ ranges, estimated remaining lease) pre-fill chips.
 - Client default area on chip change (`_defaultAreaFor`): the server's most-common area when
   the chip is the server's default type, otherwise the middle of that type's sorted areas.
 - 💰 (block+street) checks never push a shareable URL.
-
-**⚠ Bug (verified)** — `_pendingCheckPrice` is only cleared on success; after a failed
-`/check/<postal>` link it auto-submits on the next successful postal search.
 
 **⚠ Unsure** — Whether `hdb_block_coords.street_name` always matches `transactions.street_name`
 spelling for 💰 lookups.
@@ -355,9 +352,7 @@ project pin + nearby HDB + nearby projects.
 **⚠ Suspected bugs**
 - Project-overview coords use `project_coords WHERE project = ?` and ignore `street_name` (verified) — a named project spanning streets gets one arbitrary pin.
 - `projectInfo` selects bare `street_name` / `tenure` under `GROUP BY project` — arbitrary row.
-- On private project **and** district pages `#stat-median` ("Median Price") shows the **average**.
-  Private project pages only: `#stat-range` ("Price Range") shows the tenure string and `#trend-5y`
-  is always "--" (district pages show a real range and 5y change, `app.js`).
+- `#trend-5y` is always "--" on private project pages (district pages show a real 5y change, `app.js`).
 - `property_type` param is supported server-side but no UI passes it.
 
 ---
@@ -414,14 +409,11 @@ two-arg `renderTrendChart(hdb, private)`.
 client renders cards linking `/bto/<slug>` (slug from `display_name || project`).
 
 **Invariants / gotchas**
-- `launchStatus`: null/future start → upcoming; today ≤ end → open; else closed. "Today" is UTC, so
-  status flips at 08:00 SGT.
+- `launchStatus`: null/future start → upcoming; today ≤ end → open; else closed. "Today" is the
+  date in Singapore.
 - `launch_id` sorts as a string; same-month exercises use equal-length letter suffixes (`2008-12a`).
 - Placeholder rows (`bto_label = ''`) show "TBD" / 0 units. Cards are plain links (full reload). No pagination.
 - Sitemap omits placeholder-only projects; its "~40 projects" comment is stale.
-
-**⚠ Bug (verified)** — `#bto-index-section` stays visible after searching from `/bto`: only the
-compare view hides it (`app.js`).
 
 **⚠ Unsure** — `renderBtoIndex` has no try/catch (blank page on API failure via popstate?).
 
@@ -846,16 +838,7 @@ the rest were read in the code, not run.
 
 **Search and results pages**
 - Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).
-- New results are filtered by the previous search's filters: `renderResults`, `renderDistrictResults` and `renderPrivateResults`
-  call `applyTransactionFilters()` before resetting the inputs. Town searches correct themselves when the private summary arrives.
-- Private project rows get a price check that always fails: they lack `is_private`, so the check sends the project name as an HDB block.
-- Late responses land on the wrong view: the valuation card and nearby projects don't check that the search is still current
-  (the town page's private summary does).
-- "Clear filters" calls `setupTransactionFilters()` again, adding a second set of listeners each time; it also skips sorting, block
-  pinning and the "(x of y)" count.
-- `_pendingCheckPrice` survives a failed `/check/<postal>` link and auto-submits later (§6).
-- `#bto-index-section` stays visible after searching from `/bto` (§9).
-- `#stat-median` shows the average on private + district pages; `#stat-range` = tenure and `#trend-5y` = "--" on private project pages (§7).
+- `#trend-5y` is always "--" on private project pages (§7).
 - District `top_projects` fetched but not rendered in the SPA (§8).
 
 **Map**
@@ -865,7 +848,6 @@ the rest were read in the code, not run.
 - Private project coords looked up by project only, ignoring `street_name` (§7).
 
 **BTO**
-- `launchStatus` uses the UTC date, so upcoming → open → closed flips at 08:00 Singapore time (§9).
 - Rows with null/unmapped flat types vanish under any room filter (§10).
 - TENGAH projects get no resale comparison (0 town resales) (§10).
 

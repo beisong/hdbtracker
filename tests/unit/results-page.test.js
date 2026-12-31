@@ -1,0 +1,206 @@
+'use strict';
+// Behaviour across searches: filters, stat labels, and responses that arrive after the user moved on.
+// Unlike frontend.test.js, the fake DOM here remembers what was written to it.
+const vm = require('vm');
+const fs = require('fs');
+const path = require('path');
+
+const APP_SRC = fs.readFileSync(path.join(__dirname, '../../public/js/app.js'), 'utf8');
+
+function fakeElement() {
+  const classes = new Set();
+  const el = {
+    value: '', textContent: '', innerHTML: '', className: '', disabled: false, style: {}, options: [{ value: '' }],
+    listeners: {},
+    classList: {
+      contains: c => classes.has(c),
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      toggle: (c, on = !classes.has(c)) => (on ? classes.add(c) : classes.delete(c), on),
+    },
+    addEventListener(type, fn) { (el.listeners[type] ||= []).push(fn); },
+    fire(type) { (el.listeners[type] || []).forEach(fn => fn({ target: el })); },
+    remove(i) { if (i != null) el.options.splice(i, 1); },
+    appendChild(child) { if (child?.value) el.options.push(child); },
+    setAttribute() {}, scrollIntoView() {}, focus() {},
+    querySelector: () => null, querySelectorAll: () => [],
+  };
+  return el;
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+
+const TREND = { direction: 'stable', '6m_change': 0, '1y_change': 0, '3y_change': 0, '5y_change': 0 };
+const hdbTx = (block, price) => ({ month: '2025-05', flat_type: '4 ROOM', block, street_name: 'BEDOK NORTH ST 1', storey_range: '01 TO 03', resale_price: price, price_per_sqm: 5000, floor_area_sqm: 90, remaining_lease_years: 70 });
+const TOWN = {
+  town: 'BEDOK', data_as_of: '2025-05', street_filtered: false, street_names: [], price_trend: TREND, price_percentiles: {}, prices_by_type: [],
+  town_summary: { total_transactions_12m: 2, median_price: 450000, median_psm: 5000, min_price: 400000, max_price: 500000, most_popular_type: '4 ROOM' },
+  recent_transactions: [hdbTx('1', 400000), hdbTx('2', 500000)],
+};
+const PROJECT = {
+  found: true, price_trend: TREND, price_percentiles: {}, prices_by_type: [], coordinates: null,
+  project: { project: 'SKY HABITAT', street_name: 'BISHAN ST 21', district: '11', market_segment: 'RCR', total_transactions: 1, avg_price: 900000, avg_psm: 15000, tenure: '99-YR LEASEHOLD', latest: '2025-05' },
+  recent_transactions: [{ month: '2025-05', property_type: 'APARTMENT', street_name: 'BISHAN ST 21', resale_price: 900000, price_per_sqm: 15000, floor_area_sqm: 60 }],
+};
+const DISTRICT = {
+  found: true, district: '11', district_label: 'D11', price_trend: TREND, price_percentiles: {}, prices_by_type: [], related_hdb_towns: ['BISHAN'],
+  summary: { total_transactions: 1, avg_price: 900000, avg_psm: 15000, min_price: 900000, max_price: 900000 },
+  recent_transactions: [{ month: '2025-05', property_type: 'APARTMENT', project: 'SKY HABITAT', street_name: 'BISHAN ST 21', resale_price: 900000, price_per_sqm: 15000, floor_area_sqm: 60 }],
+};
+const VALUATION = {
+  found: true, subject: { block: '1', street_name: 'BEDOK NORTH ST 1', flat_type: '4 ROOM', floor_area_sqm: 90 },
+  block_facts: { remaining_lease_years: 70, flat_types: [{ flat_type: '4 ROOM', areas: [90], storey_ranges: [] }] },
+};
+
+let App, API, els, rows, mapCalls;
+const el = id => (els[id] ||= fakeElement());
+const search = (text, opts) => { el('search-input').value = text; return App.search(opts); };
+
+beforeEach(() => {
+  els = {};
+  mapCalls = [];
+  API = {
+    resolve: async q => (q === 'BROKEN' ? Promise.reject(new Error('offline'))
+      : /^\d{6}$/.test(q) ? { resolved: true, type: 'hdb', town: 'BEDOK', lat: 1.3, lng: 103.9, address: '1 BEDOK NORTH ST 1' }
+        : q === 'Bedok' ? { resolved: true, type: 'hdb', town: 'BEDOK' } : { resolved: false }),
+    getAreaOverview: async () => TOWN,
+    getDistrictOverview: async () => DISTRICT,
+    getDistrictSummary: async () => ({ found: false }),
+    searchPrivateProjects: async () => ({ projects: [{ project: 'SKY HABITAT' }] }),
+    getPrivateProjectOverview: async () => PROJECT,
+    getNearbyHDB: async () => ({}),
+    getValuation: async () => VALUATION,
+    getSeoMetadata: async () => ({}),
+  };
+  const location = { href: 'http://localhost/', pathname: '/', search: '' };
+  const ctx = vm.createContext({
+    API, console, setTimeout: () => 0, clearTimeout() {}, URLSearchParams, location, navigator: {},
+    document: {
+      documentElement: fakeElement(), addEventListener() {}, title: '',
+      getElementById: el, createElement: fakeElement, querySelector: () => null, querySelectorAll: () => [],
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+    history: { pushState() {}, replaceState() {} },
+    Charts: { renderTrendChart() {}, renderDistributionChart() {} },
+    TransactionMap: { load: async () => {}, loadPreGeocoded() {}, addNearbyHDB() {}, addNearbyProjects: list => mapCalls.push(list) },
+    MrtNearest: { load: async () => null, mrtStations: () => [], label: () => '' },
+  });
+  ctx.window = ctx;
+  vm.runInContext(APP_SRC + '\nglobalThis.App = App;', ctx);
+  App = ctx.App;
+  rows = null;
+  App.renderTransactionsTable = list => { rows = list; };
+  App._showCompareButton = () => {};
+  App.showAlert = () => {};
+  App.setupTransactionFilters();
+});
+
+describe('transaction filters', () => {
+  it.each([['a town', 'Bedok', 2], ['a district', 'D11', 1], ['a private project', 'Sky Habitat', 1]])(
+    'a new search for %s is not filtered by the previous search', async (_, query, count) => {
+      await search('Bedok');
+      el('tx-search').value = 'NOTHING MATCHES THIS';
+      await search(query);
+      expect(rows).toHaveLength(count);
+      expect(el('tx-count').textContent).toBe(`(${count} of ${count})`);
+      expect(el('tx-search').value).toBe('');
+    });
+
+  it('"Clear filters" sorts, updates the count and adds no listeners', async () => {
+    await search('Bedok');
+    el('tx-sort').value = 'price-asc';
+    el('tx-search').value = 'NOTHING MATCHES THIS';
+    el('tx-search').fire('input');
+    expect(rows).toHaveLength(0);
+    App.clearTransactionFilters();
+    App.clearTransactionFilters();
+    expect(rows.map(tx => tx.resale_price)).toEqual([500000, 400000]);
+    expect(el('tx-count').textContent).toBe('(2 of 2)');
+    expect(el('tx-search').listeners.input).toHaveLength(1);
+  });
+});
+
+describe('private pages', () => {
+  it('marks project rows as private, so they get no HDB price check', async () => {
+    await search('Sky Habitat');
+    expect(rows.every(tx => tx.is_private)).toBe(true);
+  });
+
+  const labels = () => ['median', 'psf', 'range', 'popular'].map(k => el(`stat-${k}-label`).textContent);
+
+  it('labels averages as averages, and restores the HDB labels afterwards', async () => {
+    await search('Sky Habitat');
+    expect(labels()).toEqual(['Average Price', 'Average $/sqft', 'Tenure', 'District']);
+    await search('D11');
+    expect(labels()).toEqual(['Average Price', 'Average $/sqft', 'Price Range', 'HDB Town']);
+    await search('Bedok');
+    expect(labels()).toEqual(['Median Price', 'Median $/sqft', 'Price Range', 'Most Popular']);
+  });
+});
+
+describe('responses that arrive after the user moved on', () => {
+  it('a late valuation card does not open on the next page', async () => {
+    const late = deferred();
+    API.getValuation = () => late.promise;
+    await search('460001');
+    await search('D11');
+    late.resolve(VALUATION);
+    await flush();
+    expect(el('valuation-section').classList.contains('hidden')).toBe(true);
+    expect(App._val).toBeNull();
+  });
+
+  it('late nearby projects are not added to the next page\'s map', async () => {
+    const late = deferred();
+    API.getNearbyHDB = () => late.promise;
+    await search('460001');
+    await flush();
+    await search('D11');
+    late.resolve({ nearby_projects: [{ project: 'SKY HABITAT' }] });
+    await flush();
+    expect(mapCalls).toEqual([]);
+  });
+
+  it('nearby projects are added when the user stays on the page', async () => {
+    API.getNearbyHDB = async () => ({ nearby_projects: [{ project: 'SKY HABITAT' }] });
+    await search('460001');
+    await flush();
+    expect(mapCalls).toHaveLength(1);
+  });
+});
+
+describe('/check/<postal>?price= links', () => {
+  let submitted;
+  beforeEach(() => { submitted = []; App.submitValuation = () => submitted.push(el('val-price-input').value); });
+
+  it('runs the price check once the block has loaded', async () => {
+    await search('460001', { checkPrice: 685000 });
+    await flush();
+    expect(submitted).toEqual(['685000']);
+  });
+
+  it('a price from a failed link is not submitted for the next block', async () => {
+    await search('BROKEN', { checkPrice: 685000 });
+    await search('460001');
+    await flush();
+    expect(submitted).toEqual([]);
+  });
+
+  it('a price is dropped when its block has no price-check data', async () => {
+    API.getValuation = async () => ({ found: false });
+    await search('460001', { checkPrice: 685000 });
+    await flush();
+    API.getValuation = async () => VALUATION;
+    await App.checkLikeThis(hdbTx('2', 500000));
+    expect(submitted).toEqual([]);
+  });
+});
+
+describe('BTO launch list', () => {
+  it('is hidden once a search shows results', async () => {
+    el('bto-index-section').classList.remove('hidden');
+    await search('Bedok');
+    expect(el('bto-index-section').classList.contains('hidden')).toBe(true);
+  });
+});

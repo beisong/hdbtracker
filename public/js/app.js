@@ -224,9 +224,8 @@ const App = {
     const checkMatch = path.match(/^\/check\/(\d{6})$/);
     if (checkMatch) {
       const priceParam = new URLSearchParams(window.location.search).get('price');
-      this._pendingCheckPrice = this.parsePrice(priceParam);
       document.getElementById('search-input').value = checkMatch[1];
-      await this.search();
+      await this.search({ checkPrice: this.parsePrice(priceParam) });
       return;
     }
 
@@ -599,7 +598,12 @@ const App = {
     return this.selectedFlatTypes.size === 0 || (group != null && this.selectedFlatTypes.has(group));
   },
 
+  /** Changes whenever another page is shown, so a response that arrives late can tell it is stale */
+  _viewId: 0,
+
   _onResultsShown() {
+    this._viewId++;
+    document.getElementById('bto-index-section')?.classList.add('hidden');
     // Show section jump bar and floating FAB (mobile only — hidden via CSS on sm+)
     const jumpBar = document.getElementById('section-jump-bar');
     const fab = document.getElementById('new-search-fab');
@@ -625,22 +629,20 @@ const App = {
     document.getElementById('transactions-section')?.classList.remove('hidden');
     document.getElementById('map-section')?.classList.remove('hidden');
     document.getElementById('percentiles-section')?.classList.remove('hidden');
-    // Restore the resale-search stat-card labels — renderBtoResults() repurposes these
-    // same 4 slots for different concepts (price range/wait/classification/town) and
-    // relabels them; every other render path needs the original labels back.
     // BTO-only containers — renderBtoResults() refills them after this runs
     for (const id of ['bto-comparison-container', 'bto-resale-container']) {
       const el = document.getElementById(id);
       if (el) el.innerHTML = '';
     }
-    const statLabelId = document.getElementById('stat-median-label');
-    if (statLabelId) statLabelId.textContent = 'Median Price';
-    const statPsfLabel = document.getElementById('stat-psf-label');
-    if (statPsfLabel) statPsfLabel.textContent = 'Median $/sqft';
-    const statRangeLabel = document.getElementById('stat-range-label');
-    if (statRangeLabel) statRangeLabel.textContent = 'Price Range';
-    const statPopularLabel = document.getElementById('stat-popular-label');
-    if (statPopularLabel) statPopularLabel.textContent = 'Most Popular';
+    // The HDB labels; other pages show different figures in the same 4 cards and relabel them after this
+    this._setStatLabels('Median Price', 'Median $/sqft', 'Price Range', 'Most Popular');
+  },
+
+  _setStatLabels(...labels) {
+    ['stat-median-label', 'stat-psf-label', 'stat-range-label', 'stat-popular-label'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = labels[i];
+    });
   },
 
   share() {
@@ -701,14 +703,16 @@ const App = {
     this._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2500);
   },
 
-  clearTransactionFilters() {
-    document.getElementById('tx-search').value = '';
-    document.getElementById('tx-filter-type').value = '';
-    document.getElementById('tx-filter-storey').value = '';
-    document.getElementById('tx-filter-lease').value = '';
+  _resetTransactionFilters() {
+    for (const id of ['tx-search', 'tx-filter-type', 'tx-filter-storey', 'tx-filter-lease']) {
+      document.getElementById(id).value = '';
+    }
     document.getElementById('tx-sort').value = 'date-desc';
-    this.setupTransactionFilters();
-    this.renderTransactionsTable(this.allTransactions);
+  },
+
+  clearTransactionFilters() {
+    this._resetTransactionFilters();
+    this.applyTransactionFilters();
   },
 
   initTheme() {
@@ -738,8 +742,12 @@ const App = {
     }
   },
 
-  /** street: open this street (slug) whatever the input says; its name can also be a condo's */
-  async search({ street = null } = {}) {
+  /**
+   * street: open this street (slug) whatever the input says; its name can also be a condo's.
+   * checkPrice: run the price check for this asking price once the block has loaded.
+   */
+  async search({ street = null, checkPrice = null } = {}) {
+    this._pendingCheckPrice = checkPrice; // a price left over from a failed /check link is dropped
     const input = document.getElementById('search-input').value.trim();
     if (!input) { this.showAlert('Please enter a town name, postal code, or project name.'); return; }
 
@@ -891,7 +899,6 @@ const App = {
 
   /** A postal code that isn't an HDB block: the condo's own page, else sales within 800m of the building */
   async _showAddress({ input, address, building, project, lat, lng }) {
-    this._pendingCheckPrice = null; // the price check is for HDB flats only
     if (project) {
       const data = await API.getPrivateProjectOverview(project);
       if (data.found) {
@@ -1059,14 +1066,8 @@ const App = {
     // Transactions table
     this.allTransactions = data.recent_transactions || [];
     this.populateTypeFilter(this.allTransactions);
+    this._resetTransactionFilters(); // the previous search's filters must not hide these rows
     this.applyTransactionFilters();
-
-    // Reset filter inputs
-    document.getElementById('tx-search').value = '';
-    document.getElementById('tx-filter-type').value = '';
-    document.getElementById('tx-filter-storey').value = '';
-    document.getElementById('tx-filter-lease').value = '';
-    document.getElementById('tx-sort').value = 'date-desc';
 
     // Load map — keep the promise so private markers wait for the map to exist
     const mapLoad = TransactionMap.load(this.allTransactions, this.lastResolvedData);
@@ -1083,9 +1084,11 @@ const App = {
       // Postal code search — bounded nearby query instead of district-wide summary.
       // Chained after the map load: addNearbyProjects() silently no-ops if the
       // map isn't initialized yet, so racing it loses markers.
+      const view = this._viewId;
       mapLoad
         .then(() => API.getNearbyHDB(resolved.lat, resolved.lng))
         .then(hdbData => {
+          if (this._viewId !== view) return; // user moved on while this loaded
           if (hdbData.nearby_projects && hdbData.nearby_projects.length > 0) {
             TransactionMap.addNearbyProjects(hdbData.nearby_projects, null);
           }
@@ -1262,7 +1265,8 @@ const App = {
     // Volume badge
     document.getElementById('badge-volume').innerHTML = `<span class="w-2 h-2 rounded-full bg-purple-400"></span> ${s.total_transactions.toLocaleString()} transactions/yr`;
 
-    // Stats cards
+    // Stats cards — private figures are averages, and the last card is a town
+    this._setStatLabels('Average Price', 'Average $/sqft', 'Price Range', 'HDB Town');
     document.getElementById('stat-median').textContent = `$${this.formatNumber(s.avg_price)}`;
     document.getElementById('stat-psf').textContent = `$${this.formatNumber(this.psmToPsf(s.avg_psm))}/sqft`;
     document.getElementById('stat-range').textContent = s.min_price ? `$${this.formatNumber(s.min_price / 1000)}k - $${this.formatNumber(s.max_price / 1000)}k` : '--';
@@ -1317,14 +1321,8 @@ const App = {
       };
     });
     this.populateTypeFilter(this.allTransactions);
+    this._resetTransactionFilters(); // the previous search's filters must not hide these rows
     this.applyTransactionFilters();
-
-    // Reset filter inputs
-    document.getElementById('tx-search').value = '';
-    document.getElementById('tx-filter-type').value = '';
-    document.getElementById('tx-filter-storey').value = '';
-    document.getElementById('tx-filter-lease').value = '';
-    document.getElementById('tx-sort').value = 'date-desc';
 
     // Update URL and meta for district search
     this.updateSeoForSearch(area ? area.type : 'district', area || data);
@@ -1648,8 +1646,13 @@ const App = {
    */
   async loadValuationCard(lookup, presel = {}, source = 'postal_search') {
     const sec = document.getElementById('valuation-section');
+    // Used up here whatever happens next, so it can't be submitted later for another block
+    const pendingPrice = this._pendingCheckPrice;
+    this._pendingCheckPrice = null;
+    const view = this._viewId;
     try {
       const data = await API.getValuation(lookup);
+      if (this._viewId !== view) return; // user moved on while this loaded
       if (!data.found || !data.block_facts?.flat_types?.length) { sec.classList.add('hidden'); return; }
 
       const facts = data.block_facts;
@@ -1673,15 +1676,14 @@ const App = {
       this.track('valuation_open', { source });
 
       // /check/<postal>?price=... deep link — auto-run once facts are in
-      if (this._pendingCheckPrice) {
-        document.getElementById('val-price-input').value = String(this._pendingCheckPrice);
-        this._pendingCheckPrice = null;
+      if (pendingPrice) {
+        document.getElementById('val-price-input').value = String(pendingPrice);
         setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
         this.submitValuation();
       }
     } catch (err) {
       console.error('Valuation card error:', err);
-      sec.classList.add('hidden');
+      if (this._viewId === view) sec.classList.add('hidden');
     }
   },
 
@@ -1759,6 +1761,7 @@ const App = {
 
   async submitValuation() {
     if (!this._val) return;
+    const val = this._val;
     const price = this.parsePrice(document.getElementById('val-price-input').value);
     if (!price || price < 50000 || price > 5000000) {
       this.showToast('Enter a price between $50k and $5m');
@@ -1773,6 +1776,7 @@ const App = {
       if (this._val.selArea) params.area_sqm = this._val.selArea;
       if (this._val.selStorey) params.storey_range = this._val.selStorey;
       const data = await API.getValuation(params);
+      if (this._val !== val) return; // another page or block since
       const valRes = document.getElementById('val-result');
       if (!data.found || !data.valuation) {
         valRes.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400">${data.valuation_message || data.message || 'Could not estimate a fair value for this flat.'}</p>`;
@@ -1849,11 +1853,13 @@ const App = {
 
   /** "Check a price like this" from a transaction row/card */
   async checkLikeThis(tx) {
+    const view = this._viewId;
     await this.loadValuationCard(
       { block: tx.block, street: tx.street_name },
       { flat_type: tx.flat_type, area: tx.floor_area_sqm, storey: tx.storey_range || null },
       'transaction_row'
     );
+    if (this._viewId !== view) return;
     const sec = document.getElementById('valuation-section');
     if (!sec.classList.contains('hidden')) {
       document.getElementById('val-price-input').value = this.formatNumber(tx.resale_price);
@@ -1913,7 +1919,8 @@ const App = {
     // Volume badge
     document.getElementById('badge-volume').innerHTML = `<span class="w-2 h-2 rounded-full bg-purple-400"></span> ${proj.total_transactions.toLocaleString()} total transactions`;
 
-    // Stats cards
+    // Stats cards — these differ from an HDB search, so relabel them
+    this._setStatLabels('Average Price', 'Average $/sqft', 'Tenure', 'District');
     document.getElementById('stat-median').textContent = `$${this.formatNumber(proj.avg_price)}`;
     document.getElementById('stat-psf').textContent = `$${this.formatNumber(this.psmToPsf(proj.avg_psm))}/sqft`;
     document.getElementById('stat-range').textContent = proj.tenure || '--';
@@ -1959,16 +1966,11 @@ const App = {
       lng: tx.lng ?? this.lastResolvedData?.lng ?? null,
       remaining_lease_years: tx.remaining_lease_years,
       is_freehold: tx.tenure === 'FREEHOLD',
+      is_private: true,
     }));
     this.populateTypeFilter(this.allTransactions);
+    this._resetTransactionFilters(); // the previous search's filters must not hide these rows
     this.applyTransactionFilters();
-
-    // Reset filter inputs
-    document.getElementById('tx-search').value = '';
-    document.getElementById('tx-filter-type').value = '';
-    document.getElementById('tx-filter-storey').value = '';
-    document.getElementById('tx-filter-lease').value = '';
-    document.getElementById('tx-sort').value = 'date-desc';
 
     // Update URL and meta for private search
     this.updateSeoForSearch('private', data);
@@ -1980,7 +1982,9 @@ const App = {
       TransactionMap.loadPreGeocoded(this.allTransactions, coords.lat, coords.lng, coords);
 
       // Also fetch nearby HDB transactions + private projects and add them to the map
+      const view = this._viewId;
       API.getNearbyHDB(coords.lat, coords.lng).then(hdbData => {
+        if (this._viewId !== view) return; // user moved on while this loaded
         if (hdbData.transactions && hdbData.transactions.length > 0) {
           TransactionMap.addNearbyHDB(hdbData.transactions);
         }
@@ -2052,10 +2056,7 @@ const App = {
     // Stat cards — reuse the existing 4 slots, but relabel them: this page shows a
     // price range/wait/classification/town, not the resale median/psf/range/popular-type
     // those labels describe by default (_onResultsShown() restores the originals).
-    document.getElementById('stat-median-label').textContent = 'Price Range';
-    document.getElementById('stat-psf-label').textContent = 'Est. Wait';
-    document.getElementById('stat-range-label').textContent = 'Classification';
-    document.getElementById('stat-popular-label').textContent = 'Town';
+    this._setStatLabels('Price Range', 'Est. Wait', 'Classification', 'Town');
 
     const prices = flats.flatMap(f => [f.price_min, f.price_max]).filter(Boolean);
     document.getElementById('stat-median').textContent = prices.length
@@ -2230,6 +2231,7 @@ const App = {
 
   async renderBtoIndex() {
     const data = await API.getBtoLaunches();
+    this._viewId++;
     document.getElementById('results-section')?.classList.add('hidden');
     document.getElementById('compare-section')?.classList.add('hidden');
     const section = document.getElementById('bto-index-section');
@@ -2348,6 +2350,7 @@ const App = {
     this.track('view_results', { result_type: 'compare', location: towns.join(' vs '), flat_type: flatType || 'ALL' });
 
     // Exclusive view — hide the single-area results and the BTO index
+    this._viewId++;
     this.currentTown = null; // flat-type chips must not re-run a town search behind the comparison
     document.getElementById('results-section')?.classList.add('hidden');
     document.getElementById('bto-index-section')?.classList.add('hidden');

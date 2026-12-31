@@ -2155,9 +2155,10 @@ app.get('/api/valuation', (req, res) => {
 // BTO LAUNCHES ENDPOINTS
 // ============================================================
 
-// Launch status from application window. today defaults to now; injectable for tests.
+// Launch status from application window, by the date in Singapore (UTC+8). today defaults to now;
+// injectable for tests.
 function launchStatus(applicationStart, applicationEnd, today = new Date()) {
-  const t = today.toISOString().slice(0, 10);
+  const t = new Date(today.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   if (!applicationStart || t < applicationStart) return 'upcoming';
   if (applicationEnd && t <= applicationEnd) return 'open';
   return 'closed';

@@ -140,6 +140,11 @@ describe('launchStatus', () => {
     const today = new Date('2026-07-01');
     expect(launchStatus('2026-06-17', '2026-06-24', today)).toBe('closed');
   });
+  it('follows the date in Singapore, not UTC', () => {
+    // 00:30 on 17 June and on 25 June in Singapore, still the day before in UTC
+    expect(launchStatus('2026-06-17', '2026-06-24', new Date('2026-06-16T16:30:00Z'))).toBe('open');
+    expect(launchStatus('2026-06-17', '2026-06-24', new Date('2026-06-24T16:30:00Z'))).toBe('closed');
+  });
 });
 
 describe('fmtPrice', () => {

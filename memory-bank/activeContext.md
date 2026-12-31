@@ -32,8 +32,9 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=50`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=51`; older ones: `git log`)
 
+- **2027-01-01 (v=51)**: 2007-11 Segar Meadows renamed `SEGAR MEADOWS (NOV 2007)`; edge 301s `/bto/segar-meadows` → `/bto/segar-meadows-nov-2007`; "Segar Meadows" now opens Jul 2011 (newest).
 - **2027-01-01 (API)**: BTO phase pairs (Coralinus, Fernvale Vista, Jade Spring, The Coris) no longer share blocks: `manual` splits in `bto_project_blocks.json` from HDB per-block flat counts.
 - **2026-12-31 (v=50)**: PR #16 only the newest search/link may change the page (`App._navigate`); room buttons reload the page on screen. PR #17 removed unused `/api/flat-types`, `/api/private/property-types` and dead code.
 - **2026-12-31 (v=49)**: PRs #14–#15: map deal colours (freehold/unknown lease tiers), unnamed landed sales titled by street,

@@ -1220,6 +1220,7 @@ app.get('/api/private/projects', (req, res) => {
       LIMIT ?
     `).all(searchPattern, limitVal);
 
+    for (const p of projects) p.street_name = projectStreets(p.project, { district: p.district })[0].street_name;
     res.json({ projects });
   } catch (err) {
     console.error('Error in /api/private/projects:', err);
@@ -1269,14 +1270,16 @@ app.get('/api/private/project-overview', (req, res) => {
       GROUP BY project
     `).get(project, ...propTypeParam);
 
-    // Get project coordinates from project_coords table
-    const projectCoords = db.prepare(`
-      SELECT latitude, longitude FROM project_coords WHERE project = ?
-    `).get(project);
-
     if (!projectInfo) {
       return res.json({ found: false, project });
     }
+
+    const streets = projectStreets(project, { flat_type: propTypeParam[0] });
+    const { street_name, district, market_segment } = streets[0];
+    Object.assign(projectInfo, { street_name, district, market_segment });
+    const projectCoords = streets.find(s => s.latitude != null && s.longitude != null)
+      // saved under a street name that none of these sales use
+      || db.prepare('SELECT latitude, longitude FROM project_coords WHERE project = ? AND latitude IS NOT NULL').get(project);
 
     // Prices by property type (last 12 months)
     const pricesByType = db.prepare(`
@@ -1333,6 +1336,10 @@ app.get('/api/private/project-overview', (req, res) => {
       WHERE dataset_source = 'URA_PRIVATE' AND project = ? ${propTypeFilter}
       ORDER BY month DESC, resale_price DESC LIMIT 50
     `).all(project, ...propTypeParam);
+    for (const tx of recentTransactions) {
+      const spot = streets.find(s => s.street_name === tx.street_name);
+      if (spot?.latitude != null) Object.assign(tx, { lat: spot.latitude, lng: spot.longitude });
+    }
 
     // Price distribution (last 12 months)
     const allPrices = db.prepare(`
@@ -1378,6 +1385,7 @@ app.get('/api/private/project-overview', (req, res) => {
       is_private,
       project: projectInfo,
       coordinates: projectCoords ? { lat: projectCoords.latitude, lng: projectCoords.longitude } : null,
+      street_positions: streets.filter(s => s.latitude != null).map(s => ({ lat: s.latitude, lng: s.longitude })),
       prices_by_type: pricesByType,
       price_trend: priceTrend,
       trend_data: trendData,
@@ -2459,6 +2467,22 @@ function slugToProject(slug) {
   `).get(searchPattern)?.project || null;
 }
 
+// The streets a private project's sales are on, each with its position (null when unknown), main street
+// first: the named one with the most sales. Most projects have one; a few span two or three, even across districts.
+function projectStreets(project, { flat_type, district } = {}) {
+  const only = { flat_type, district };
+  const filters = Object.keys(only).filter(k => only[k] != null);
+  return db.prepare(`
+    SELECT t.street_name, t.district, t.market_segment, pc.latitude, pc.longitude FROM (
+      SELECT street_name, district, market_segment, COUNT(*) AS sales FROM transactions
+      WHERE dataset_source = 'URA_PRIVATE' AND project = ?${filters.map(k => ` AND ${k} = ?`).join('')}
+      GROUP BY street_name
+    ) t
+    LEFT JOIN project_coords pc ON pc.project = ? AND pc.street_name = COALESCE(t.street_name, '')
+    ORDER BY COALESCE(t.street_name, '') = '', t.sales DESC, t.street_name
+  `).all(project, ...filters.map(k => only[k]), project);
+}
+
 // Exact round-trip slug → BTO project (unlike slugToProject's fuzzy LIKE + tx-count
 // tiebreak, which is unsafe here — BTO rows have zero transactions to break ties with,
 // and BTO names collide more, e.g. SEMBAWANG PORTICO vs SEMBAWANG BROOK).
@@ -3516,6 +3540,8 @@ app.get('/api/seo/metadata', (req, res) => {
           GROUP BY project
         `).get(project);
         if (info) {
+          const { street_name, district, market_segment } = projectStreets(project)[0];
+          Object.assign(info, { street_name, district, market_segment });
           const typeRow = db.prepare(`
             SELECT flat_type FROM transactions WHERE dataset_source = 'URA_PRIVATE' AND project = ?
             GROUP BY flat_type ORDER BY COUNT(*) DESC LIMIT 1

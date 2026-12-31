@@ -1524,7 +1524,7 @@ const App = {
       const address = `${tx.block} ${tx.street_name || ''} Singapore`.trim();
       const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
       const leaseDisplay = tx.is_freehold ? '∞' : (tx.remaining_lease_years ? `${Math.round(tx.remaining_lease_years)}y` : '--');
-      const addrKey = `${tx.block} ${tx.street_name || ''}`.trim().toUpperCase();
+      const addrKey = TransactionMap.addressKey(tx);
 
       // Desktop row
       const tr = document.createElement('tr');
@@ -1973,7 +1973,7 @@ const App = {
       ...tx,
       flat_type: tx.property_type || tx.flat_type,
       ...this.privateAddress(proj.project, tx.street_name || proj.street_name),
-      // Project coords (for the nearest-MRT line on mobile cards)
+      // Each sale has its street's position; without one, the project's (also for the nearest-MRT line on mobile cards)
       lat: tx.lat ?? this.lastResolvedData?.lat ?? null,
       lng: tx.lng ?? this.lastResolvedData?.lng ?? null,
       remaining_lease_years: tx.remaining_lease_years,
@@ -1991,7 +1991,9 @@ const App = {
     const coords = this.lastResolvedData;
     if (coords && coords.lat && coords.lng) {
       // Start with private project transactions
-      TransactionMap.loadPreGeocoded(this.allTransactions, coords.lat, coords.lng, coords);
+      // (with the positions the server gave, not the ones filled in above)
+      const sales = this.allTransactions.map((tx, i) => ({ ...tx, lat: data.recent_transactions[i].lat, lng: data.recent_transactions[i].lng }));
+      TransactionMap.loadPreGeocoded(sales, coords.lat, coords.lng, coords, data.street_positions);
 
       // Also fetch nearby HDB transactions + private projects and add them to the map
       const view = this._viewId;

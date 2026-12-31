@@ -68,6 +68,36 @@ describe('GET /api/private/project-overview', () => {
     }
   });
 
+  it('places a project on two streets at its main one, and the other sales on their own street', async () => {
+    const { body } = await request.get('/api/private/project-overview').query({ project: 'TWIN COURT' });
+    expect(body.project).toMatchObject({ street_name: 'ZETA ROAD', district: '26' }); // the other street is in D17
+    expect(body.street_positions).toEqual([{ lat: 1.39, lng: 103.83 }, { lat: 1.385, lng: 103.825 }]);
+    expect(body.coordinates).toEqual({ lat: 1.39, lng: 103.83 });
+    const spots = body.recent_transactions.map(t => [t.street_name, t.lat, t.lng]);
+    const zeta = ['ZETA ROAD', 1.39, 103.83];
+    expect(spots).toEqual([['ALPHA LANE', 1.385, 103.825], zeta, zeta, zeta]);
+  });
+
+  it('names the same street in search suggestions and in the page data for search engines', async () => {
+    const list = await request.get('/api/private/projects').query({ q: 'TWIN COURT' });
+    expect(list.body.projects.map(p => [p.district, p.street_name])).toEqual([['26', 'ZETA ROAD'], ['17', 'ALPHA LANE']]);
+    const seo = await request.get('/api/seo/metadata?route=/private/twin-court');
+    expect(seo.body.json_ld).toContain('"streetAddress":"ZETA ROAD"');
+    expect(seo.body.description).toContain('District 26');
+  });
+
+  it('with property_type, uses the street of those homes', async () => {
+    const { body } = await request.get('/api/private/project-overview').query({ project: 'TWIN COURT', property_type: 'APARTMENT' });
+    expect(body.project.street_name).toBe('ALPHA LANE');
+    expect(body.coordinates).toEqual({ lat: 1.385, lng: 103.825 });
+  });
+
+  it('prefers a named street, and keeps a position saved under another street name', async () => {
+    const { body } = await request.get('/api/private/project-overview').query({ project: 'GAP COURT' });
+    expect(body.project.street_name).toBe('GAP ROAD');
+    expect(body.coordinates).toEqual({ lat: 1.4, lng: 103.8 });
+  });
+
   // Contract: app.js uses coordinates to place the project on the map; missing → no project pin.
   it('returns coordinates for a project that has project_coords', async () => {
     const res = await request.get('/api/private/project-overview?project=SKY+HABITAT');

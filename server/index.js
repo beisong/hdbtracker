@@ -853,7 +853,7 @@ app.get('/api/area-overview', (req, res) => {
     const townUpper = isArea ? null : town.toUpperCase();
     let scopeClause = 'town = ?';
     let scopeParam = townUpper;
-    // Prices and the sales list; the trend and the most popular type always use the whole scope
+    // Everything shown beside the sales list: for a postal search, the blocks near it in any town
     let salesClause = null;
     let salesParam = null;
     const flatTypeList = (flat_type && flat_type !== 'ALL')
@@ -968,9 +968,9 @@ app.get('/api/area-overview', (req, res) => {
     const popularType = db.prepare(`
       SELECT flat_type, COUNT(*) as c
       FROM transactions
-      WHERE ${scopeClause} AND month >= ?
+      WHERE ${salesClause} AND month >= ?${streetClause}
       GROUP BY flat_type ORDER BY c DESC LIMIT 1
-    `).get(scopeParam, monthsAgo12);
+    `).get(salesParam, monthsAgo12, ...streetParams);
 
     // 3. Price percentiles — apply street + flat_type filter
     let priceQuery = `
@@ -1002,10 +1002,11 @@ app.get('/api/area-overview', (req, res) => {
         MIN(resale_price) as min_price,
         MAX(resale_price) as max_price
       FROM transactions
-      WHERE ${scopeClause} AND resale_price IS NOT NULL AND month >= ?
+      WHERE ${salesClause} AND resale_price IS NOT NULL AND month >= ?
     `;
-    const trendParams = [scopeParam, monthsAgo60];
+    const trendParams = [salesParam, monthsAgo60];
     trendQuery = addFlatClause(trendQuery, trendParams);
+    if (streetClause) { trendQuery += streetClause; trendParams.push(...streetParams); }
     trendQuery += ' GROUP BY month ORDER BY month ASC';
     const trendData = db.prepare(trendQuery).all(...trendParams);
 

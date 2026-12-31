@@ -157,13 +157,27 @@ describe('GET /api/area-overview', () => {
       expect(body.prices_by_type.map(t => [t.flat_type, t.count])).toEqual([['3 ROOM', 2], ['4 ROOM', 1]]);
     });
 
-    it('keeps the room filter, and the trend of the block\'s own town', async () => {
-      const town = await request.get('/api/area-overview?town=CENTRAL%20AREA');
+    it('keeps the room filter, and the trend of the same blocks as its prices', async () => {
       const { body } = await request.get(`/api/area-overview?${near}`);
       expect(body.town).toBe('CENTRAL AREA');
-      expect(body.trend_data).toEqual(town.body.trend_data);
+      expect(body.trend_data.reduce((n, m) => n + m.count, 0)).toBe(3); // the 3 sales above, not the town's 5
       const filtered = await request.get(`/api/area-overview?${near}&flat_type=4%20ROOM`);
       expect(filtered.body.recent_transactions.map(t => t.block)).toEqual(['30']);
+    });
+  });
+
+  describe('a postal search: every figure covers the same 500m circle', () => {
+    it('works out the trend from the nearby blocks, not the whole town', async () => {
+      // BEDOK NORTH ST 1: 17 3-room sales; the town also has 5 4-room sales on BEDOK SOUTH AVE 1, ~2km away
+      const { body } = await request.get('/api/area-overview?town=BEDOK&lat=1.3251&lng=103.9301');
+      expect(body.trend_data.reduce((n, m) => n + m.count, 0)).toBe(17);
+    });
+
+    it('names the most popular type of the nearby blocks, not the whole town', async () => {
+      // Beside BEDOK SOUTH AVE 1, where only 4-room flats sold; across the town 3-room leads 17 to 5
+      const { body } = await request.get('/api/area-overview?town=BEDOK&lat=1.3101&lng=103.9201');
+      expect(body.prices_by_type.map(t => t.flat_type)).toEqual(['4 ROOM']);
+      expect(body.town_summary.most_popular_type).toBe('4 ROOM');
     });
   });
 

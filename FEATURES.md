@@ -166,7 +166,8 @@ postal code → `lookupPostal` (§1) → the condo's own page, or all sales with
 - 3-per-block applies only when `streetClause` is set; town searches keep newest-200.
 - `/api/area-overview` radius is fixed 500m — if no block is within 500m it **silently falls back to
   the whole town**. Only `/api/nearby-hdb` widens (500→1000→2000m).
-- Prices and the sales list use every block within 500m, in any town. The trend and `most_popular_type` stay town-wide.
+- Prices, the HDB trend, `most_popular_type` and the sales list all use every block within 500m, in any town. The chart's
+  private line stays district-wide.
 - "N nearby transactions" = 12m count; the list (3 per block, any date) can include older sales.
 
 **Note** — `nearby_projects` does
@@ -823,7 +824,7 @@ the rest were read in the code, not run.
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 
 **Search and results pages**
-- Postal pages: the trend and "Most Popular" cover the whole town without saying so, beside figures for a 500m circle (§3).
+- Postal pages: the trend chart's private line covers the whole district, beside an HDB line for the 500m circle, with no label (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
 - `/check` price: a room button pressed once the block shows reloads the page without the price (§6).
 - A link that fails to load through Back or Forward leaves the old page under the new address (§1).

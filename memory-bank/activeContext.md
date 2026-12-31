@@ -32,8 +32,9 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=51`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=52`; older ones: `git log`)
 
+- **2027-01-01 (v=52)**: map deal colours never compare an old lease with other leases (`dealMedians()` in `map.js`: type × tier, else HDB/private × tier, else fair). The tier-width bug (<75y) is logged.
 - **2027-01-01 (API)**: postal pages work out the HDB trend and Most Popular from the 500m circle, like their prices (`/api/area-overview` uses `salesClause`).
 - **2027-01-01 (v=51)**: 2007-11 Segar Meadows renamed `SEGAR MEADOWS (NOV 2007)`; edge 301s `/bto/segar-meadows` → `/bto/segar-meadows-nov-2007`; "Segar Meadows" now opens Jul 2011 (newest).
 - **2027-01-01 (API)**: BTO phase pairs (Coralinus, Fernvale Vista, Jade Spring, The Coris) no longer share blocks: `manual` splits in `bto_project_blocks.json` from HDB per-block flat counts.

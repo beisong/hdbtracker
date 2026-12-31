@@ -3,7 +3,7 @@
 > What works, what is outstanding, and why. Change history is in git; recent changes are in
 > `activeContext.md`.
 
-## What Works (all deployed — frontend `v=51`)
+## What Works (all deployed — frontend `v=52`)
 
 **Search & analysis**
 - ✅ Search by town, any postal code (HDB: 500m; condo: its own page; other buildings: 800m), street (300m), MRT station

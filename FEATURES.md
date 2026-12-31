@@ -831,6 +831,6 @@ the rest were read in the code, not run.
 
 **Map**
 - Deal colours: the "older" lease tier is everything under 75 years, so a 45-year lease can still look green beside
-  70-year leases (seen: 25 Sin Ming Rd on `/hdb/bishan`) (§4).
+  70-year leases (seen: 25 Sin Ming Rd on `/hdb/bishan`) (§4). Easiest fix: split it at 60 years in `getLeaseTier()`.
 - Nearby HDB markers can be outside the visible map on a project page (§7). Seen on `/private/the-canopy` in the test data.
 - Moving quickly between pages can log `_leaflet_pos` errors in the console; the markers are still right.

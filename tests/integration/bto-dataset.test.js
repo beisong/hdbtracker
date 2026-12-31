@@ -17,6 +17,13 @@ setup.exec(`
     remaining_lease_years, resale_price, price_per_sqm, month, dataset_source)
   VALUES ('QUEENSTOWN', '3 ROOM', '95', 'DAWSON RD', '10 TO 12', 63, 94, 900000, 14286, '2026-04', 'HDB');
 `);
+// About 2.6 km south of the Tengah projects, in the next town: 4-room sales, and too few 3-room ones
+setup.exec("INSERT INTO hdb_block_coords (block, street_name, lat, lng, postal) VALUES ('900', 'JURONG WEST ST 91', 1.335, 103.734, '640900')");
+const sale = setup.prepare(`INSERT INTO transactions (town, flat_type, block, street_name, storey_range, floor_area_sqm,
+  remaining_lease_years, resale_price, price_per_sqm, month, dataset_source)
+  VALUES ('JURONG WEST', ?, '900', 'JURONG WEST ST 91', '01 TO 03', 90, 65, ?, 5000, '2026-03', 'HDB')`);
+for (const price of [500000, 510000, 520000, 530000, 540000]) sale.run('4 ROOM', price);
+sale.run('3 ROOM', 400000);
 setup.close();
 process.env.DB_PATH = dbPath;
 process.env.BTO_BLOCKS_PATH = path.join(__dirname, '..', '..', 'scripts', 'bto_project_blocks.json');
@@ -107,5 +114,19 @@ describe('launches with missing values', () => {
     expect(body.content_html).toContain('from $164k');
     expect(body.content_html).toContain('flats start from $164k');
     expect(body.content_html).not.toMatch(/>0 sqft|0-year wait|N\/A|null/);
+  });
+});
+
+describe('BTO projects in a town without resales (Tengah)', () => {
+  const comparison = async slug => Object.fromEntries((await request.get('/api/bto/project-overview').query({ slug })).body.comparison.map(c => [c.resale_flat_type, c]));
+
+  it('compares with the nearest flats in other towns, and names the towns', async () => {
+    const c = await comparison('plantation-acres');
+    expect(c['4 ROOM']).toMatchObject({ comps_count: 5, comps_basis: '3000m', comps_towns: ['JURONG WEST'], resale_median: 520000 });
+  });
+
+  it('gives no comparison when too few flats are near enough', async () => {
+    const c = await comparison('plantation-acres');
+    expect(c['3 ROOM']).toMatchObject({ comps_count: 0, comps_basis: null, resale_median: null });
   });
 });

@@ -470,6 +470,37 @@ describe('overlapping searches', () => {
     }
   });
 
+  it.each([
+    ['condo', '/private/sky-habitat', 'getPrivateProjectOverviewBySlug', () => App.lastResolvedData?.isPrivate],
+    ['BTO', '/bto/some-bto', 'getBtoProjectOverviewBySlug', () => App.lastResolvedData?.isBto],
+  ])('a %s link interrupted by a dead link opens at its own address, and the dead link is tried once', async (_, path, method, opened) => {
+    API.resolve = async () => ({ resolved: false, message: 'none' });
+    API.searchPrivateProjects = async () => ({ projects: [] });
+    API.searchStreets = async () => ({ streets: [] });
+    const condo = API.getPrivateProjectOverviewBySlug;
+    API.getPrivateProjectOverviewBySlug = async slug => (slug === 'nowhere' ? { found: false } : condo());
+    API.getBtoProjectOverviewBySlug = async () => ({ project: 'SOME BTO', display_name: 'Some BTO', town: 'BEDOK', status: 'closed', flats: [], launch_label: '' });
+    const release = hold(method);
+    if (method === 'getPrivateProjectOverviewBySlug') { const held = API[method]; API[method] = slug => (slug === 'nowhere' ? condo().then(() => ({ found: false })) : held(slug)); }
+    ctx.location.pathname = path;
+    const link = App.handleUrlRoute();
+    await flush();
+    ctx.location.pathname = '/private/nowhere';
+    await App.handleUrlRoute();
+    release(); await link; await flush();
+    expect(alerts).toHaveLength(1);
+    expect(opened()).toBe(true);
+    expect(pushed.at(-1)).toMatch(path.split('/')[1]);
+  });
+
+  it('repeating a search that finds nothing asks once per press', async () => {
+    let asked = 0;
+    API.getDistrictOverview = async () => { asked++; return { found: false }; };
+    await Promise.all([search('D99'), search('D99'), search('D99')]);
+    await flush();
+    expect(asked).toBe(3);
+  });
+
   it('going back to the home page cancels what was loading', async () => {
     const release = hold('getAreaOverview');
     const older = search('Bedok');

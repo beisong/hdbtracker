@@ -148,11 +148,12 @@ const App = {
 
   /** Read URL path and trigger appropriate search */
   handleUrlRoute() {
-    return this._navigate(latest => this._openRoute(latest));
+    const { pathname, search } = window.location; // kept, so that reopening doesn't read an address opened since
+    return this._navigate(latest => this._openRoute(latest, pathname, search));
   },
 
-  async _openRoute(latest) {
-    const path = window.location.pathname;
+  async _openRoute(latest, path, queryString) {
+    const address = window.location.pathname;
 
     // /compare/<a>-vs-<b>[-vs-<c>][/<flat-type>] — side-by-side town comparison
     const cmp = this.parseCompareRoute(path);
@@ -161,7 +162,7 @@ const App = {
       // rather than falling through. _townsReady only exists once init() loads towns lazily.
       if (!this._townsLoaded && this._townsReady) {
         await latest(this._townsReady);
-        if (window.location.pathname !== path) return; // the address changed meanwhile
+        if (window.location.pathname !== address) return; // the address changed meanwhile
       }
       const towns = cmp.slugs.map(s => this._townFromSlug(s));
       if (towns.every(Boolean)) {
@@ -180,7 +181,7 @@ const App = {
       // Opened before /api/towns has answered (cold API) — wait for it rather than falling through
       if (!this._townsLoaded && this._townsReady) {
         await latest(this._townsReady);
-        if (window.location.pathname !== path) return; // the address changed meanwhile
+        if (window.location.pathname !== address) return; // the address changed meanwhile
       }
       const town = (this._towns || []).find(t =>
         t === townSlug ||
@@ -203,7 +204,7 @@ const App = {
     const mrtMatch = path.match(/^\/mrt\/([^/]+)$/);
     if (mrtMatch) {
       await latest(MrtNearest.load());
-      if (window.location.pathname !== path) return;
+      if (window.location.pathname !== address) return;
       const station = MrtNearest.mrtStations().find(s => this._slugify(s.name) === mrtMatch[1].toLowerCase());
       if (!station) { this.showAlert('MRT station not found.'); return false; }
       document.getElementById('search-input').value = `${station.name} MRT`;
@@ -230,7 +231,7 @@ const App = {
     // /check/<6-digit code>?price=685000 — postal search + auto-run price check
     const checkMatch = path.match(/^\/check\/(\d{6})$/);
     if (checkMatch) {
-      const priceParam = new URLSearchParams(window.location.search).get('price');
+      const priceParam = new URLSearchParams(queryString).get('price');
       document.getElementById('search-input').value = checkMatch[1];
       await latest.handOver(() => this.search({ checkPrice: this.parsePrice(priceParam) }));
       return;
@@ -296,8 +297,7 @@ const App = {
     }
 
     // /?q=<query> — search parameter
-    const params = new URLSearchParams(window.location.search);
-    const q = params.get('q');
+    const q = new URLSearchParams(queryString).get('q');
     if (q) {
       document.getElementById('search-input').value = q;
       await latest.handOver(() => this.search());
@@ -591,7 +591,7 @@ const App = {
 
   /**
    * What is being opened, null when idle: `search` has the options of a search (null for a link), `reopen`
-   * starts it again, `interrupted` starts what it interrupted.
+   * starts it again (null once handed over), `interrupted` is what it interrupted, in the same form.
    */
   _loading: null,
   _shownRooms: null, // rooms the page on screen was drawn with; null before the first page
@@ -604,7 +604,11 @@ const App = {
    * navigates, it does so through latest.handOver(), so that the two count as one.
    * Returns what `open` returns, null when superseded.
    */
-  async _navigate(open, search = null, interrupted = this._loading?.reopen || this._loading?.interrupted) {
+  async _navigate(open, search = null, interrupted = this._loading) {
+    // Skip what handed over, and an identical search: repeating it (also with other rooms) replaces it
+    while (interrupted && (!interrupted.reopen || (search && JSON.stringify(interrupted.search) === JSON.stringify(search)))) {
+      interrupted = interrupted.interrupted;
+    }
     const mine = this._loading = { search, interrupted, reopen: () => this._navigate(open, search, interrupted) };
     const view = this._viewId;
     const latest = async request => {
@@ -629,7 +633,7 @@ const App = {
       if (this._loading === mine) {
         this._loading = null;
         this._showSearching(false);
-        if (result === false && interrupted) interrupted().catch(err => console.error('Reopen failed:', err));
+        if (result === false && interrupted) interrupted.reopen().catch(err => console.error('Reopen failed:', err));
         else if (this._viewId === view) this._restoreControls();
       }
     }
@@ -768,10 +772,7 @@ const App = {
 
   /** Apply the selected rooms to what is loading, else to the page on screen */
   _applyRooms() {
-    if (this._loading?.search) {
-      this._loading.reopen = null; // repeated, not interrupted
-      return this.search(this._loading.search);
-    }
+    if (this._loading?.search) return this.search(this._loading.search);
     if (this._loading) return; // a link is opening: it uses the rooms when it renders
     // Not a hidden page left over from before a compare / BTO index view
     if (document.getElementById('results-section')?.classList.contains('hidden')) return;

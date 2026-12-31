@@ -71,7 +71,8 @@ districts, private projects and BTO projects; submit dispatches to the right res
    - Every way to open a page (search, route, autocomplete pick, `/bto`, compare) runs inside `App._navigate`: only the newest may
      change the page or `App` state. Requests go through its `latest()`, which stops an older one (`SUPERSEDED`).
    - Room buttons (`_pressRoomButton` → `_applyRooms`) repeat the search that is loading, else reload the page on screen, whatever
-     is in the search box. If nothing new loads, they go back to the rooms on screen (`_restoreRooms`).
+     is in the search box. If nothing new loads, they go back to the rooms on screen (`_restoreControls`).
+   - When the newest finds nothing or fails, the page it interrupted opens after all.
 4. `findDbStreets` (4-step cascade: raw → compressed → expanded → keyword) is **not** in resolve; it
    runs inside `/api/area-overview` only when lat/lng are missing (§3).
 
@@ -831,6 +832,8 @@ the rest were read in the code, not run.
 - Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).
 - `#trend-5y` is always "--" on private project pages (§7).
 - District `top_projects` fetched but not rendered in the SPA (§8).
+- `/check` price: a room button pressed once the block shows reloads the page without the price (§6).
+- A link that fails to load through Back or Forward leaves the old page under the new address (§1).
 
 **Map**
 - Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).

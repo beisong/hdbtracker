@@ -78,6 +78,8 @@ const REDIRECTS = new Map([
   ['/bto/tengah-garden-avenue', '/bto/plantation-dew'],
   ['/bto/yishun-chencharu', '/bto/chencharu-acres'],
   ['/bto/sembawang-north', '/bto/sembawang-anchor'],
+  // 2007-11 Segar Meadows given its (NOV 2007) suffix (2027-01-01)
+  ['/bto/segar-meadows', '/bto/segar-meadows-nov-2007'],
 ]);
 
 // Escape a value for use inside a double-quoted HTML attribute.

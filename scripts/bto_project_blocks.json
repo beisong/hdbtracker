@@ -5054,6 +5054,38 @@
     }
    ]
   },
+  "JADE SPRING @ YISHUN (PHASE 1)": {
+   "source": "manual",
+   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 48 3-Room, 336 4-Room.",
+   "launch_id": "2007-12",
+   "blocks": [
+    {
+     "block": "441",
+     "street_name": "YISHUN AVE 11",
+     "lease_year": null
+    },
+    {
+     "block": "442",
+     "street_name": "YISHUN AVE 11",
+     "lease_year": 2012
+    },
+    {
+     "block": "443",
+     "street_name": "YISHUN AVE 11",
+     "lease_year": 2012
+    },
+    {
+     "block": "445",
+     "street_name": "YISHUN AVE 11",
+     "lease_year": 2012
+    },
+    {
+     "block": "446",
+     "street_name": "YISHUN AVE 11",
+     "lease_year": 2012
+    }
+   ]
+  },
   "JADE SPRING @ YISHUN (PHASE 2)": {
    "source": "manual",
    "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 36 2-Room, 72 3-Room, 468 4-Room.",
@@ -5087,38 +5119,6 @@
     {
      "block": "452",
      "street_name": "YISHUN RING RD",
-     "lease_year": 2012
-    }
-   ]
-  },
-  "JADE SPRING @ YISHUN (PHASE 1)": {
-   "source": "manual",
-   "note": "Split from the other phase's blocks by hand: OneMap gives both phases one precinct name, and their lease years are too close for the script. Block lists match HDB's per-block flat counts (data.gov.sg 'HDB Property Information') exactly: 48 3-Room, 336 4-Room.",
-   "launch_id": "2007-12",
-   "blocks": [
-    {
-     "block": "441",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": null
-    },
-    {
-     "block": "442",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "443",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "445",
-     "street_name": "YISHUN AVE 11",
-     "lease_year": 2012
-    },
-    {
-     "block": "446",
-     "street_name": "YISHUN AVE 11",
      "lease_year": 2012
     }
    ]
@@ -8341,60 +8341,6 @@
     }
    ]
   },
-  "SEGAR MEADOWS": {
-   "source": "onemap",
-   "fetched": "2026-09-27",
-   "launch_id": "2007-11",
-   "blocks": [
-    {
-     "block": "455",
-     "street_name": "SEGAR RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "455A",
-     "street_name": "SEGAR RD",
-     "lease_year": null
-    },
-    {
-     "block": "456",
-     "street_name": "SEGAR RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "457",
-     "street_name": "SEGAR RD",
-     "lease_year": 2012
-    },
-    {
-     "block": "457A",
-     "street_name": "SEGAR RD",
-     "lease_year": null
-    },
-    {
-     "block": "458",
-     "street_name": "SEGAR RD",
-     "lease_year": 2012
-    }
-   ],
-   "dropped": [
-    {
-     "block": "459",
-     "street_name": "SEGAR RD",
-     "lease_year": 2015
-    },
-    {
-     "block": "460",
-     "street_name": "SEGAR RD",
-     "lease_year": 2015
-    },
-    {
-     "block": "461",
-     "street_name": "SEGAR RD",
-     "lease_year": 2015
-    }
-   ]
-  },
   "SEGAR MEADOWS (JUL 2011)": {
    "source": "onemap",
    "fetched": "2026-09-27",
@@ -8446,6 +8392,60 @@
      "block": "458",
      "street_name": "SEGAR RD",
      "lease_year": 2012
+    }
+   ]
+  },
+  "SEGAR MEADOWS (NOV 2007)": {
+   "source": "onemap",
+   "fetched": "2026-09-27",
+   "launch_id": "2007-11",
+   "blocks": [
+    {
+     "block": "455",
+     "street_name": "SEGAR RD",
+     "lease_year": 2012
+    },
+    {
+     "block": "455A",
+     "street_name": "SEGAR RD",
+     "lease_year": null
+    },
+    {
+     "block": "456",
+     "street_name": "SEGAR RD",
+     "lease_year": 2012
+    },
+    {
+     "block": "457",
+     "street_name": "SEGAR RD",
+     "lease_year": 2012
+    },
+    {
+     "block": "457A",
+     "street_name": "SEGAR RD",
+     "lease_year": null
+    },
+    {
+     "block": "458",
+     "street_name": "SEGAR RD",
+     "lease_year": 2012
+    }
+   ],
+   "dropped": [
+    {
+     "block": "459",
+     "street_name": "SEGAR RD",
+     "lease_year": 2015
+    },
+    {
+     "block": "460",
+     "street_name": "SEGAR RD",
+     "lease_year": 2015
+    },
+    {
+     "block": "461",
+     "street_name": "SEGAR RD",
+     "lease_year": 2015
     }
    ]
   },

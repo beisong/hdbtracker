@@ -533,8 +533,8 @@ the in-memory JSON.
   `HDB_QUOTED_RESALE` and `BTO_PROJECT_BLOCKS` — they can disagree until the next nightly rebuild.
 - BTO rows never go into `transactions`. `resale_flat_type` and `town` must exactly match `transactions` values (or be null).
 - Never scrape `homes.hdb.gov.sg`.
-- Schema rule broken: reused names must suffix **both** keys, but 2007-11 `SEGAR MEADOWS` has no suffix.
-  Typing a shared name without its suffix opens the newest launch (`/api/resolve`); `SEGAR MEADOWS` opens 2007-11.
+- Reused names suffix **both** keys (2007-11 is `SEGAR MEADOWS (NOV 2007)`; the edge 301s its old `/bto/segar-meadows`).
+  Typing a shared name without its suffix opens the newest launch (`/api/resolve`).
 
 **⚠ Unsure** — `.html` / `.jpg` files in `bto_launches_info/` don't follow the documented naming; not checked against the skill.
 
@@ -819,8 +819,6 @@ The only bug list: add new ones here; when one is fixed, delete it here and in t
 the rest were read in the code, not run.
 
 **Data**
-- 2007-11 `SEGAR MEADOWS` lacks the required suffix (§12). Adding it changes its address, `/bto/segar-meadows`, so it needs a
-  redirect.
 - No map position: HDB blocks 464B Clementi Ave 1, 34 and 42A Margaret Dr, and one landed sale filed under
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
 

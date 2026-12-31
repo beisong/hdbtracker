@@ -1100,8 +1100,8 @@
           "hdb_quoted_resale": []
         },
         {
-          "project": "SEGAR MEADOWS",
-          "display_name": "Segar Meadows",
+          "project": "SEGAR MEADOWS (NOV 2007)",
+          "display_name": "Segar Meadows (Nov 2007)",
           "town": "BUKIT PANJANG",
           "classification": "Non-Mature Town",
           "location_desc": "Segar Road, near Segar LRT station, Bukit Panjang. Unit-type split unrecoverable.",
@@ -4045,7 +4045,7 @@
           "display_name": "Segar Meadows (Jul 2011)",
           "town": "BUKIT PANJANG",
           "classification": "Non-Mature Town",
-          "location_desc": "Segar Road (blocks 459-461), Bukit Panjang. Premium flats. Same 'Segar Meadows' HDB precinct as the separate Nov 2007 launch (blk 455) — see 2007-11 SEGAR MEADOWS — disambiguated by launch month.",
+          "location_desc": "Segar Road (blocks 459-461), Bukit Panjang. Premium flats. Same 'Segar Meadows' HDB precinct as the separate Nov 2007 launch (blk 455) — see 2007-11 SEGAR MEADOWS (NOV 2007) — disambiguated by launch month.",
           "lat": 1.387611611938327,
           "lng": 103.7717174249569,
           "waiting_months": null,

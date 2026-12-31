@@ -85,6 +85,12 @@ describe('edge 404 for unknown routes', () => {
     expect((await onRequest(makeContext('/foo/bar/'))).status).toBe(404);
   });
 
+  it('301-redirects the old Segar Meadows address to the Nov 2007 launch it showed', async () => {
+    const res = await onRequest(makeContext('/bto/segar-meadows', GOOGLEBOT));
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://worthit.canlah.app/bto/segar-meadows-nov-2007');
+  });
+
   it('301-redirects a renamed provisional BTO slug, keeping the query string', async () => {
     const res = await onRequest(makeContext('/bto/bedok-bayshore-ii/?utm_source=x', GOOGLEBOT));
     expect(res.status).toBe(301);

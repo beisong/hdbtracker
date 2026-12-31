@@ -11,7 +11,7 @@
 const API_BASE = 'https://worthit-api.fly.dev';
 const SITE_URL = 'https://worthit.canlah.app';
 
-// The API machine auto-stops when idle (fly.toml min_machines_running = 0), so a cold bot
+// The API is cold after a deploy or restart (fly.toml keeps one machine running), and then a bot
 // request can take well over 5s. Give it more room before declaring failure.
 const META_TIMEOUT_MS = 8000;
 const SITEMAP_TIMEOUT_MS = 5000;

@@ -5,8 +5,6 @@
 const Charts = {
   trendChart: null,
   distributionChart: null,
-  _lastTrendData: null,
-  _lastPrivateTrendData: null,
   _lastDistBins: null,
   _lastDistCounts: null,
 
@@ -80,8 +78,6 @@ const Charts = {
     } else {
       canvasId = 'trend-chart';
       series = [{ label: 'HDB', data: hdbData }, { label: 'Private', data: privateData }];
-      this._lastTrendData = hdbData;
-      this._lastPrivateTrendData = privateData;
     }
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;

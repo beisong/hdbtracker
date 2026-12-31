@@ -9,7 +9,6 @@ import json
 import time
 import sqlite3
 import requests
-from datetime import datetime
 
 import onemap
 

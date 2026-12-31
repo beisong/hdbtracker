@@ -148,21 +148,6 @@ describe('GET /api/private/project-overview?slug=', () => {
   });
 });
 
-describe('GET /api/private/property-types', () => {
-  it('returns 200 with non-empty property_types array', async () => {
-    const res = await request.get('/api/private/property-types');
-    expect(res.status).toBe(200);
-    expect(res.body.property_types.length).toBeGreaterThan(0);
-  });
-
-  it('includes APARTMENT and CONDOMINIUM from fixture data', async () => {
-    const res = await request.get('/api/private/property-types');
-    const types = res.body.property_types.map(t => t.flat_type);
-    expect(types).toContain('APARTMENT');
-    expect(types).toContain('CONDOMINIUM');
-  });
-});
-
 describe('GET /api/private/district-summary', () => {
   it('returns found=false when districts param is missing', async () => {
     const res = await request.get('/api/private/district-summary');

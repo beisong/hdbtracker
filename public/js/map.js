@@ -1,6 +1,6 @@
 /**
  * WorthIt — Map Module
- * Combines TransactionMap (transaction markers, geocoding)
+ * Combines TransactionMap (transaction markers),
  * MrtNearest (nearest-station labels) and MrtOverlay (MRT/LRT lines and stations).
  */
 

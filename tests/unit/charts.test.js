@@ -63,11 +63,9 @@ describe('Charts.renderTrendChart — legacy (hdbData, privateData) signature', 
     expect(afterLabel({ dataIndex: 2, datasetIndex: 1 })).toBe('2 transactions');
   });
 
-  it('keeps the legacy fields used by theme re-render', () => {
+  it('keeps the chart for theme re-render', () => {
     const { Charts } = loadCharts();
     Charts.renderTrendChart(up, down);
-    expect(Charts._lastTrendData).toBe(up);
-    expect(Charts._lastPrivateTrendData).toBe(down);
     expect(Charts.trendChart).toBeTruthy();
   });
 });

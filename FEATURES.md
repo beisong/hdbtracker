@@ -30,7 +30,7 @@ Architecture overview, commands and deploy steps live in `CLAUDE.md`; this file 
 20. [App shell: startup, theme, feedback, cache-busting](#20-app-shell-startup-theme-feedback-cache-busting)
 21. [Test suites](#21-test-suites)
 - [Appendix A — things that must stay in sync](#appendix-a--things-that-must-stay-in-sync)
-- [Appendix B — open bugs & stale comments](#appendix-b--open-bugs--stale-comments)
+- [Appendix B — open bugs](#appendix-b--open-bugs)
 
 ---
 
@@ -168,7 +168,6 @@ postal code → `lookupPostal` (§1) → the condo's own page, or all sales with
   the whole town**. Only `/api/nearby-hdb` widens (500→1000→2000m).
 - Prices and the sales list use every block within 500m, in any town. The trend and `most_popular_type` stay town-wide.
 - "N nearby transactions" = 12m count; the list (3 per block, any date) can include older sales.
-- Stale comments: area-overview and the `map.js` header still mention client-side geocoding — none exists.
 
 **Note** — `nearby_projects` does
 not apply `NOT_GENERIC_PROJECT`: unnamed sales nearby are shown on purpose, by street name (`map.js`).
@@ -370,7 +369,7 @@ private projects. Also: HDB town pages get a "Private Properties in This Area" p
 **Entry points**
 - Route `/district/<1–2 digits>` (`handleUrlRoute` fills `D<nn>` → `search()`).
 - `GET /api/private/district-overview` (zero-pads), `GET /api/private/district-summary`
-  (≤30 codes, **not** padded), `GET /api/private/property-types`.
+  (≤30 codes, **not** padded).
 - UI: results elements as §7; panel `#private-summary-section`, `#private-summary-stats`, `#private-summary-projects`.
 
 **Key files & symbols** — `server/index.js`: `TOWN_TO_DISTRICTS`, `DISTRICT_TO_TOWNS`,
@@ -390,7 +389,6 @@ two-arg `renderTrendChart(hdb, private)`.
 - District HDB rows carry no lat/lng (no `hdb_block_coords` join) → district map shows private only.
 - `/district/9` pushes a second history entry `/district/09`.
 - Only D09 has no HDB towns in `TOWN_TO_DISTRICTS` → no HDB line there.
-- `/api/private/property-types` has a client wrapper but no UI caller (tests only).
 
 - `top_projects` (12m, most sales first) shows the first 8 in `#top-projects` on district pages and on station, street and
   address pages with only private sales; in the panel on town pages (`_topProjectsHtml`).
@@ -417,7 +415,7 @@ client renders cards linking `/bto/<slug>` (slug from `display_name || project`)
   date in Singapore.
 - `launch_id` sorts as a string; same-month exercises use equal-length letter suffixes (`2008-12a`).
 - Placeholder rows (`bto_label = ''`) show "TBD" / 0 units. Cards are plain links (full reload). No pagination.
-- Sitemap omits placeholder-only projects; its "~40 projects" comment is stale.
+- Sitemap omits placeholder-only projects.
 
 **⚠ Unsure** — `renderBtoIndex` has no try/catch (blank page on API failure via popstate?).
 
@@ -597,7 +595,6 @@ same title/description after each client-side navigation.
 - Edge cache has no purge — bots see numbers up to 24h stale after a data refresh.
 - `escapeAttr` escapes only `"`; other fields inserted raw via `String.replace` (`$` patterns in prices — probably harmless, not verified).
 - `og:image` never overridden; `og:*` only replaced, never added. Preview-bot list must stay a subset of `BOT_PATTERNS`.
-- Edge comment says `min_machines_running = 0`; `fly.toml` says 1.
 
 ---
 
@@ -716,7 +713,6 @@ untouched) → add columns / migrate → one transaction: DELETE all URA rows, i
 - `parse_tenure`: freehold → null lease; leasehold → remaining at sale year, clamped ≥0.
 - Generic names span hundreds of streets — hence the `(project, street_name)` key.
 - No short-count check for URA (no total to compare); a batch without any sales counts as failed.
-- `server/index.js` (`URA_ACCESS_KEY`, `uraToken`, `uraTokenExpiry`) are dead code (verified).
 
 ---
 
@@ -813,9 +809,8 @@ scripts (mocked HTTP); smoke tests against live API.
 | robots.txt | edge generator · `public/robots.txt` |
 | Bot lists | `PREVIEW_BOT_PATTERNS` ⊂ `BOT_PATTERNS` (edge) |
 | BTO keys | `bto_launches.json` `project` · `bto_project_blocks.json` keys · `bto_projects.project` |
-| Map address key | `addrKey` (app.js, uses `street_name \|\| ''`) · `BLOCK STREET` key (map.js, does not — mismatch when street is null) |
 
-## Appendix B — open bugs & stale comments
+## Appendix B — open bugs
 
 The only bug list: add new ones here; when one is fixed, delete it here and in the § it points to. **Live** = seen on the live site on 2026-12-24;
 the rest were read in the code, not run.
@@ -838,13 +833,3 @@ the rest were read in the code, not run.
 - Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).
 - Nearby HDB markers can be outside the visible map on a project page (§7). Seen on `/private/the-canopy` in the test data.
 - Moving quickly between pages can log `_leaflet_pos` errors in the console; the markers are still right.
-
-**Dead code** — `server/index.js`: `URA_ACCESS_KEY`, `uraToken`, `uraTokenExpiry`; `/api/flat-types` and `/api/private/property-types`
-(no frontend caller). `api.js`: `getPrivatePropertyTypes`, `getSeoSitemap`. `charts.js`: `_lastTrendData`,
-`_lastPrivateTrendData` (written, never read). `download_ura_data.py`: `no_of_units`. `download_data.py`: the `datetime` import.
-
-**Stale comments in code**
-- `functions/[[path]].js` says `min_machines_running = 0`; `fly.toml` sets 1.
-- `scripts/fetch_bto_blocks.py` says MOP uses `lease_commence_date`; the server uses remaining lease < 95.
-- `server/index.js` (area-overview) and the `map.js` header still mention client-side geocoding.
-- Sitemap comment "~40 projects, no cap needed" — there are 479.

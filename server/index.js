@@ -622,9 +622,12 @@ app.get('/api/resolve', async (req, res) => {
       // resolve as town SEMBAWANG). EXACT match only — no LIKE/partial BTO match
       // here, to avoid "SEMBAWANG" accidentally matching "SEMBAWANG PORTICO".
       // Partial BTO discovery happens via autocomplete (/api/bto/projects) instead.
+      // A name used by two launches has a suffix, "THE CORIS (PHASE 2)": without it, the newest opens.
       const btoMatch = db.prepare(`
-        SELECT project, display_name, town FROM bto_projects WHERE UPPER(project) = ? LIMIT 1
-      `).get(inputUpper);
+        SELECT project, display_name, town FROM bto_projects
+        WHERE UPPER(project) = @name OR UPPER(SUBSTR(project, 1, LENGTH(@name) + 2)) = @name || ' ('
+        ORDER BY UPPER(project) = @name DESC, launch_id DESC LIMIT 1
+      `).get({ name: inputUpper });
       if (btoMatch) {
         return res.json({ resolved: true, input, type: 'bto', project: btoMatch.project, display_name: btoMatch.display_name, town: btoMatch.town });
       }
@@ -2163,9 +2166,10 @@ app.get('/api/valuation', (req, res) => {
 // BTO LAUNCHES ENDPOINTS
 // ============================================================
 
-// Launch status from application window. today defaults to now; injectable for tests.
+// Launch status from application window, by the date in Singapore (UTC+8). today defaults to now;
+// injectable for tests.
 function launchStatus(applicationStart, applicationEnd, today = new Date()) {
-  const t = today.toISOString().slice(0, 10);
+  const t = new Date(today.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   if (!applicationStart || t < applicationStart) return 'upcoming';
   if (applicationEnd && t <= applicationEnd) return 'open';
   return 'closed';

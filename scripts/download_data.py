@@ -34,6 +34,7 @@ def ensure_db_dir():
 
 MAX_ATTEMPTS = 3          # per page: 1 initial request + 2 retries
 RETRY_BACKOFF_SECS = 5    # 5s, then 10s
+GEOCODE_BUDGET_SECS = 300 # the nightly workflow stops after 30 min, and URA geocoding may take 10 of them
 
 
 class DownloadError(Exception):
@@ -143,13 +144,40 @@ def storey_midpoint(storey_range):
     return None
 
 
-def create_database(records_by_dataset):
-    """Create SQLite database with all tables."""
-    if os.path.exists(DB_PATH):
-        os.remove(DB_PATH)
-        print(f"   Removed existing database")
+def remove_db(path):
+    """Delete a SQLite file with its -wal and -shm companions."""
+    for suffix in ('', '-wal', '-shm'):
+        if os.path.exists(path + suffix):
+            os.remove(path + suffix)
 
-    conn = sqlite3.connect(DB_PATH)
+
+def create_database(records_by_dataset):
+    """Build the database in a separate file and swap it in when complete, so that a failure
+    at any step leaves the existing database as it was."""
+    building = DB_PATH + '.building.db'
+    remove_db(building)  # left behind by a run that was killed
+    conn = sqlite3.connect(building)
+    try:
+        build_database(conn, records_by_dataset)
+        # Only the main file is swapped in, so everything must be in it. close() alone says nothing
+        # when it can't move the -wal contents over (full disk, another program reading the file).
+        busy = conn.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]
+        if busy:
+            raise RuntimeError(f'{building} is open in another program')
+        conn.close()
+        for suffix in ('-wal', '-shm'):  # of the old database: must not be applied to the new one
+            if os.path.exists(DB_PATH + suffix):
+                os.remove(DB_PATH + suffix)
+        os.replace(building, DB_PATH)
+    except BaseException:
+        conn.close()
+        remove_db(building)
+        raise
+    print(f"\n   ✅ Database created successfully!")
+
+
+def build_database(conn, records_by_dataset):
+    """Create and fill all tables."""
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
 
@@ -274,8 +302,6 @@ def create_database(records_by_dataset):
 
     # Optimize
     conn.execute("PRAGMA optimize")
-    conn.close()
-    print(f"\n   ✅ Database created successfully!")
 
 
 def seed_hdb_block_coords(conn):
@@ -388,8 +414,9 @@ def seed_bto_projects(conn):
     print(f"\n   ✅ Seeded {len(rows):,} BTO project rows from bto_launches.json")
 
 
-def geocode_missing_hdb_blocks(conn):
-    """Geocode any (block, street_name) pairs in transactions not yet in hdb_block_coords."""
+def geocode_missing_hdb_blocks(conn, budget_secs=GEOCODE_BUDGET_SECS):
+    """Geocode any (block, street_name) pairs in transactions not yet in hdb_block_coords,
+    stopping once budget_secs have elapsed."""
     rows = conn.execute('''
         SELECT DISTINCT t.block, t.street_name
         FROM transactions t
@@ -414,7 +441,11 @@ def geocode_missing_hdb_blocks(conn):
         onemap.warn(f"{len(rows)} HDB blocks have no position: {e}")
         return
 
+    deadline = time.monotonic() + budget_secs
     for i, (block, street) in enumerate(rows):
+        if time.monotonic() >= deadline:
+            onemap.warn(f"Geocoding budget ({budget_secs}s) used up: {len(rows) - i} HDB blocks have no position")
+            break
         query = f"BLK {block} {street}"
         for attempt in range(2):
             try:

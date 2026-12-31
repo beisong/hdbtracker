@@ -160,6 +160,100 @@ class TestHdbDownload(DbTestCase):
         self.assertIn('idx_transactions_block_street', str(plan))
 
 
+    def test_failure_while_building_keeps_the_old_db_and_leaves_nothing_behind(self):
+        for step in ('seed_hdb_block_coords', 'seed_bto_projects'):
+            with mock.patch.object(download_data, step, side_effect=ValueError('simulated')):
+                with self.assertRaises(ValueError):
+                    self.run_with(self.fake_get())
+            self.assertEqual(self.counts(), (5, 3), step)
+            self.assertEqual(os.listdir(self.tmp.name), ['resale.db'], step)
+
+    def test_leftovers_of_a_killed_run_do_not_end_up_in_the_new_db(self):
+        with open(self.db + '.building.db', 'w') as f:
+            f.write('half a database')
+        self.assertEqual(self.run_with(self.fake_get())[0], 0)
+        self.assertEqual(self.counts(), (self.TOTAL, 0))
+        self.assertEqual(os.listdir(self.tmp.name), ['resale.db'])
+
+    def test_failed_or_interrupted_swap_keeps_the_old_db(self):
+        for error in (PermissionError('file in use'), KeyboardInterrupt()):
+            with mock.patch.object(download_data.os, 'replace', side_effect=error):
+                with self.assertRaises(type(error)):
+                    self.run_with(self.fake_get())
+            self.assertEqual(self.counts(), (5, 3))
+            self.assertEqual(os.listdir(self.tmp.name), ['resale.db'])
+
+    def test_no_swap_while_part_of_the_new_db_is_still_in_its_wal_file(self):
+        # A reader (or a full disk) stops SQLite from moving the -wal contents into the main file
+        real_seed, real_connect = download_data.seed_hdb_block_coords, sqlite3.connect
+        readers = []
+
+        def seed_with_reader(conn):
+            reader = real_connect(conn.execute('PRAGMA database_list').fetchone()[2])
+            reader.execute('BEGIN')
+            reader.execute('SELECT COUNT(*) FROM transactions').fetchone()
+            readers.append(reader)
+            real_seed(conn)
+
+        with mock.patch.object(download_data, 'seed_hdb_block_coords', seed_with_reader), \
+                mock.patch.object(download_data.sqlite3, 'connect', lambda path: real_connect(path, timeout=0)):
+            with self.assertRaises(Exception):
+                self.run_with(self.fake_get())
+        readers[0].close()
+        self.assertEqual(self.counts(), (5, 3))
+
+    def test_the_file_name_while_building_is_ignored_by_git(self):
+        names = []
+        with mock.patch.object(download_data, 'seed_bto_projects', side_effect=lambda conn: names.extend(os.listdir(self.tmp.name))):
+            self.run_with(self.fake_get())
+        self.assertGreater(len(names), 1)
+        for name in names:  # .gitignore has server/db/*.db, *.db-wal and *.db-shm
+            self.assertRegex(name, r'\.db(-wal|-shm)?$')
+
+    def test_replaces_a_db_that_still_has_a_wal_file(self):
+        # An open connection (a running dev server) keeps the -wal file of the old DB around
+        old = sqlite3.connect(self.db)
+        self.addCleanup(old.close)
+        old.execute('PRAGMA journal_mode=WAL')
+        old.execute("INSERT INTO transactions (dataset_source) VALUES ('old_hdb')")
+        old.commit()
+        self.assertTrue(os.path.exists(self.db + '-wal'))
+        self.assertEqual(self.run_with(self.fake_get())[0], 0)
+        self.assertEqual(self.counts(), (self.TOTAL, 0))
+        conn = sqlite3.connect(self.db)
+        self.assertEqual(conn.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+        conn.close()
+
+
+class TestHdbGeocoding(unittest.TestCase):
+    def setUp(self):
+        self.conn = sqlite3.connect(':memory:')
+        self.addCleanup(self.conn.close)
+        self.conn.execute('CREATE TABLE transactions (block TEXT, street_name TEXT, dataset_source TEXT)')
+        self.conn.execute('CREATE TABLE hdb_block_coords (block TEXT, street_name TEXT, lat REAL, lng REAL, postal TEXT, '
+                          'PRIMARY KEY (block, street_name))')
+        self.conn.executemany("INSERT INTO transactions VALUES (?, 'TEST ST', 'hdb')", [(str(i),) for i in range(5)])
+
+    def geocode(self, seconds_per_block, **kwargs):
+        clock = {'t': 0}
+
+        def get(*args, **kw):
+            clock['t'] += seconds_per_block
+            return FakeResp({'results': [{'LATITUDE': '1.3', 'LONGITUDE': '103.8', 'POSTAL': '1'}]})
+        with mock.patch('time.sleep'), mock.patch('builtins.print'), \
+                mock.patch('time.monotonic', side_effect=lambda: clock['t']), \
+                mock.patch.object(download_data.requests, 'get', side_effect=get):
+            download_data.geocode_missing_hdb_blocks(self.conn, **kwargs)
+        return self.conn.execute('SELECT COUNT(*) FROM hdb_block_coords').fetchone()[0]
+
+    def test_stops_when_the_time_budget_is_used_up_and_keeps_what_it_found(self):
+        self.assertEqual(self.geocode(10, budget_secs=25), 3)
+        self.assertEqual(self.geocode(1, budget_secs=25), 5)  # same table, so only the rest is looked up
+
+    def test_both_scripts_leave_time_in_the_30_minute_workflow(self):
+        self.assertLessEqual(download_data.GEOCODE_BUDGET_SECS + download_ura_data.GEOCODE_BUDGET_SECS, 15 * 60)
+
+
 class TestUraDownload(DbTestCase):
     def setUp(self):
         super().setUp()
@@ -170,7 +264,7 @@ class TestUraDownload(DbTestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def fake_get(self, fail_batch=None, fail_times=0):
+    def fake_get(self, fail_batch=None, fail_times=0, fail_with=None):
         failures = {'n': 0}
 
         def get(url, params=None, **kwargs):
@@ -179,7 +273,7 @@ class TestUraDownload(DbTestCase):
             b = params['batch']
             if b == fail_batch and failures['n'] < fail_times:
                 failures['n'] += 1
-                return FakeResp({'Status': 'Error', 'Message': 'boom'})
+                return FakeResp(fail_with or {'Status': 'Error', 'Message': 'boom'})
             return FakeResp({'Status': 'Success',
                              'Result': [ura_project(f'P{b}')]})
         return get
@@ -191,6 +285,16 @@ class TestUraDownload(DbTestCase):
     def test_batch_fails_all_retries_exits_1_and_keeps_old_ura_rows(self):
         self.assertEqual(self.run_with(self.fake_get(fail_batch=3, fail_times=3)), 1)
         self.assertEqual(self.counts(), (5, 3))
+
+    def test_a_successful_answer_without_sales_counts_as_a_failure(self):
+        no_sales = {**ura_project('P'), 'transaction': []}
+        for empty in ({'Status': 'Success'}, {'Status': 'Success', 'Result': []}, {'Status': 'Success', 'Result': None},
+                      {'Status': 'Success', 'Result': [no_sales]}):
+            self.assertEqual(self.run_with(self.fake_get(fail_batch=2, fail_times=3, fail_with=empty)), 1, empty)
+            self.assertEqual(self.counts(), (5, 3), empty)
+        # ...and is retried like one
+        self.assertEqual(self.run_with(self.fake_get(fail_batch=2, fail_times=1, fail_with={'Status': 'Success'})), 0)
+        self.assertEqual(self.counts(), (5, 4))
 
     def test_insert_error_rolls_back_and_keeps_old_ura_rows(self):
         # All downloads succeed; batches 1-3 insert fine, then batch 4's insert

@@ -32,8 +32,9 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=49`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=50`; older ones: `git log`)
 
+- **2026-12-31 (v=50)**: PR #16 only the newest search/link may change the page (`App._navigate`); room buttons reload the page on screen. PR #17 removed unused `/api/flat-types`, `/api/private/property-types` and dead code.
 - **2026-12-31 (v=49)**: PRs #14–#15: map deal colours (freehold/unknown lease tiers), unnamed landed sales titled by street,
   two-street condos; postal searches cross town borders, condo 5-year change, district top projects, BTO rows with unknown
   type show under every room button. Fernvale Court (2005-09) split + prices recovered from a blog source.

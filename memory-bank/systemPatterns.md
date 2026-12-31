@@ -22,9 +22,9 @@
 - **Middleware order**: `/api/status` and `POST /api/feedback` are registered before the DB guard,
   which returns 503 for other `/api/*` calls while `resale.db` is missing.
 - **Endpoints**
-  - HDB: `/api/status`, `/api/towns`, `/api/flat-types`, `/api/resolve`, `/api/area-overview`,
+  - HDB: `/api/status`, `/api/towns`, `/api/resolve`, `/api/area-overview`,
     `/api/nearby-hdb`, `/api/valuation`, `/api/streets`
-  - Private: `/api/private/projects`, `/api/private/project-overview`, `/api/private/property-types`,
+  - Private: `/api/private/projects`, `/api/private/project-overview`,
     `/api/private/district-overview`, `/api/private/district-summary`
   - BTO: `/api/bto/launches`, `/api/bto/projects`, `/api/bto/project-overview`
   - Other: `POST /api/feedback`, `/api/seo/metadata`, `/api/seo/sitemap`

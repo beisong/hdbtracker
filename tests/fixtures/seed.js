@@ -197,6 +197,18 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',95,1500000,15000,'2024-06','URA_PRIVATE','MISCODED EC','27','OCR','3','Strata'],
   ];
 
+  // One project on two streets, most sales on the one that comes last in the alphabet
+  const twoStreets = [
+    [null,'APARTMENT',null,'ALPHA LANE',null,100,null,null,1000000,10000,'2025-05','URA_PRIVATE','TWIN COURT','17','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-01','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-02','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'ZETA ROAD',null,100,null,null,1000000,10000,'2025-03','URA_PRIVATE','TWIN COURT','26','OCR','3','Strata'],
+    // Most sales without a street, and a position saved under a street name no sale uses
+    [null,'CONDOMINIUM',null,null,null,100,null,null,1000000,10000,'2025-01','URA_PRIVATE','GAP COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,null,null,100,null,null,1000000,10000,'2025-02','URA_PRIVATE','GAP COURT','26','OCR','3','Strata'],
+    [null,'CONDOMINIUM',null,'GAP ROAD',null,100,null,null,1000000,10000,'2025-03','URA_PRIVATE','GAP COURT','26','OCR','3','Strata'],
+  ];
+
   const insertAll = db.transaction((rows) => {
     for (const row of rows) insertTx.run(...row);
   });
@@ -213,7 +225,7 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     ['CENTRAL AREA','3 ROOM','4','SELEGIE RD','40 TO 42',65,'MODEL A',90,900000,13846,'2025-04','HDB',null,null,null,'Resale',null],
     ['CENTRAL AREA','4 ROOM','5','SELEGIE RD','10 TO 12',90,'MODEL A',60,500000,5555,'2025-05','HDB',null,null,null,'Resale',null],
   ];
-  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove, ...mixedLabels, ...ecs]);
+  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove, ...mixedLabels, ...ecs, ...twoStreets]);
 
   // Project coords
   const insertCoord = db.prepare(`
@@ -225,6 +237,9 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
   insertCoord.run('LANDED HOUSING DEVELOPMENT', '16', 1.3290, 103.9420, 'KEW CRESCENT', 'OCR');
   insertCoord.run('LANDED HOUSING DEVELOPMENT', '16', 1.3310, 103.9440, 'JALAN CHEMPAKA KUNING', 'OCR');
 
+  insertCoord.run('TWIN COURT', '26', 1.3850, 103.8250, 'ALPHA LANE', 'OCR');
+  insertCoord.run('TWIN COURT', '26', 1.3900, 103.8300, 'ZETA ROAD', 'OCR');
+  insertCoord.run('GAP COURT', '26', 1.4000, 103.8000, 'FORMER ROAD', 'OCR');
   insertCoord.run('OLD GROVE', '25', 1.4400, 103.7800, 'OLD GROVE ROAD', 'OCR');
 
   // HDB block coords — covers BEDOK fixture addresses

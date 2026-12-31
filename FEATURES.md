@@ -171,7 +171,7 @@ postal code → `lookupPostal` (§1) → the condo's own page, or all sales with
 - Stale comments: area-overview and the `map.js` header still mention client-side geocoding — none exists.
 
 **⚠ Unsure** — Whether excluding cross-town blocks is intended. `nearby_projects` does
-not apply `NOT_GENERIC_PROJECT` (verified), so generic names appear as condo markers — intent unknown.
+not apply `NOT_GENERIC_PROJECT`: unnamed sales nearby are shown on purpose, by street name (`map.js`).
 
 ---
 
@@ -203,12 +203,13 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
 - No geocoding anywhere: rows without lat/lng are silently dropped.
 - Three different "deal" measures: map (type × lease tier, tiers 75/95y), mobile-card dot (type
   median only), lease filter (`leaseBucket` 60/80/95). Thresholds not shared.
-- `getLeaseTier(remaining_lease_years || 0)` (`map.js`) puts **freehold (null) in the
-  <75y "older" tier**, skewing deal colours (known open issue; ~35k URA rows in the local DB have null lease).
-- Address key (`BLOCK STREET` uppercased) must match between `app.js` and `map.js` or hover breaks.
-  `map.js` builds it without `|| ''`, `app.js` with — a row with no
-  `street_name` gets "100 UNDEFINED" on the map but "100" in the table.
-- `addNearbyProjects` keys markers by project name only — generic names on different streets overwrite each other.
+- `leaseTierOf` (`map.js`): freehold and unknown leases (both null in the data) are tiers of their own.
+- `TransactionMap.addressKey` is the one address key, for markers and for table hover.
+- `addNearbyProjects` shows generic URA names by their street (or by the generic name when there is no street).
+- Deal colours: a type × tier group under 5 sales is compared with all leases of that type, and nearby-project markers
+  ignore leases altogether, so old leases still look cheap there.
+- `loadPreGeocoded`: the pin holds the sales of the project's street nearest to it (`street_positions`) and those without a
+  position; its other streets get their own markers.
 - Town flow renders the map twice (HDB, then after private merge).
 - **Station search** (`/mrt/<slug>`): `App.search` ("… MRT" suffix) → `App._showMrtStation` →
   `API.getStationOverview` → `/api/area-overview` and `/api/private/district-overview` with `lat`/`lng` only
@@ -346,7 +347,7 @@ project pin + nearby HDB + nearby projects.
 **Invariants / gotchas**
 - Generic names (`LANDED HOUSING DEVELOPMENT`, `RESIDENTIAL APARTMENTS`) are excluded from project
   lists (autocomplete, top projects, slugs, sitemap, bot district pages) but still count in
-  aggregates — and are **not** excluded from `/api/nearby-hdb` `nearby_projects` map markers (§3).
+  aggregates, and in the `/api/nearby-hdb` `nearby_projects` map markers, shown by street (§3).
 - Size cut-offs 65/85/110 sqm live in `PRIVATE_SIZE_GROUP` (server) and `roomGroupOfPrivate`
   (`app.js`), and must match `estimateBedrooms`.
 - Remaining lease is measured at the sale (`parse_tenure(tenure, sale_year)`); freehold is null.
@@ -354,8 +355,7 @@ project pin + nearby HDB + nearby projects.
 - `/api/private/projects` groups by (project, district) → cross-district project appears twice.
 
 **⚠ Suspected bugs**
-- Project-overview coords use `project_coords WHERE project = ?` and ignore `street_name` (verified) — a named project spanning streets gets one arbitrary pin.
-- `projectInfo` selects bare `street_name` / `tenure` under `GROUP BY project` — arbitrary row.
+- `projectInfo` selects bare `tenure` under `GROUP BY project` — arbitrary row (`street_name` and `district` are those of the named street with the most sales, `projectStreets`).
 - `#trend-5y` is always "--" on private project pages (district pages show a real 5y change, `app.js`).
 - `property_type` param is supported server-side but no UI passes it.
 
@@ -833,17 +833,16 @@ the rest were read in the code, not run.
 - District `top_projects` fetched but not rendered in the SPA (§8).
 
 **Map**
-- Freehold falls in the oldest lease tier, skewing colours (§4).
-- Address key yields "… UNDEFINED" when `street_name` is null (§4).
-- `nearby_projects` markers include generic project names (§3, §7).
-- Private project coords looked up by project only, ignoring `street_name` (§7).
+- Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).
+- Nearby HDB markers can be outside the visible map on a project page (§7). Seen on `/private/the-canopy` in the test data.
+- Moving quickly between pages can log `_leaflet_pos` errors in the console; the markers are still right.
 
 **BTO**
 - Rows with null/unmapped flat types vanish under any room filter (§10).
 - TENGAH projects get no resale comparison (0 town resales) (§10).
 
 **Dead code** — `server/index.js`: `URA_ACCESS_KEY`, `uraToken`, `uraTokenExpiry`; `/api/flat-types` and `/api/private/property-types`
-(no frontend caller). `api.js`: `getPrivatePropertyTypes`, `getSeoSitemap`. `map.js`: `highlightProject`. `charts.js`: `_lastTrendData`,
+(no frontend caller). `api.js`: `getPrivatePropertyTypes`, `getSeoSitemap`. `charts.js`: `_lastTrendData`,
 `_lastPrivateTrendData` (written, never read). `download_ura_data.py`: `no_of_units`. `download_data.py`: the `datetime` import.
 
 **Stale comments in code**

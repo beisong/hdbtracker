@@ -45,9 +45,12 @@ const TransactionMap = {
     this._tileLayer.bringToBack();
   },
 
-  loadPreGeocoded(transactions, lat, lng, resolvedData) {
-    // For private projects: transactions all at same lat/lng, skip geocoding
-    const markerData = transactions.map(tx => ({ ...tx, lat, lng }));
+  loadPreGeocoded(transactions, lat, lng, resolvedData, streetPositions = []) {
+    // Private project: the pin holds the sales of the street it stands on (the nearest one: a postal search
+    // pins the building, not the project's own position) and those without a position. Other streets get markers.
+    const distance = spot => Math.hypot(spot.lat - lat, spot.lng - lng);
+    const nearest = Math.min(...streetPositions.map(distance));
+    const markerData = transactions.map(tx => (tx.lat == null || distance(tx) <= nearest ? { ...tx, lat, lng } : tx));
     const mapCount = document.getElementById('map-count');
     if (mapCount) mapCount.textContent = `— ${markerData.length} transactions mapped`;
     this.render(markerData, resolvedData);
@@ -59,6 +62,11 @@ const TransactionMap = {
     const mapCount = document.getElementById('map-count');
     if (mapCount) mapCount.textContent = '— BTO site location';
     this.render([], resolvedData);
+  },
+
+  /** Groups sales by address; table rows use the same key to find their marker */
+  addressKey({ block, street_name }) {
+    return `${block || ''} ${street_name || ''}`.trim().toUpperCase();
   },
 
   addNearbyHDB(transactions) {
@@ -73,7 +81,7 @@ const TransactionMap = {
       // Group by address
       const addressGroups = {};
       for (const tx of markerData) {
-        const key = `${tx.block} ${tx.street_name}`.trim().toUpperCase();
+        const key = this.addressKey(tx);
         if (!addressGroups[key]) addressGroups[key] = [];
         addressGroups[key].push(tx);
       }
@@ -156,6 +164,11 @@ const TransactionMap = {
       if (currentProject && proj.project === currentProject) continue;
       if (!proj.latitude || !proj.longitude) continue;
 
+      // Unnamed sales go by their street: URA's placeholder name covers hundreds of streets
+      const address = App.privateAddress(proj.project, proj.street_name);
+      const name = address.block || address.street_name;
+      const place = [address.block && address.street_name, `D${proj.district}`, proj.market_segment].filter(Boolean).join(' · ');
+
       const style = this.getValueStyle(proj.avg_psm || 0, nearbyProjectMedianPsm);
       const marker = L.circleMarker([proj.latitude, proj.longitude], {
         radius: Math.min(10, 5 + Math.sqrt(proj.tx_count || 1)),
@@ -169,8 +182,8 @@ const TransactionMap = {
       // Build popup with recent transactions
       let popupHtml = `
         <div style="font-family:Inter,system-ui,sans-serif; font-size:11px; line-height:1.4; min-width:180px; max-height:280px; overflow-y:auto;">
-          <div style="font-weight:700; font-size:12px; margin-bottom:2px; color:#a855f7;">🏢 ${proj.project}</div>
-          <div style="color:var(--popup-muted); font-size:10px; margin-bottom:4px;">${proj.street_name} · D${proj.district} · ${proj.market_segment}${proj.recent_transactions && proj.recent_transactions[0] && proj.recent_transactions[0].remaining_lease_years ? ` · ${Math.round(proj.recent_transactions[0].remaining_lease_years)}y lease` : ''}</div>
+          <div style="font-weight:700; font-size:12px; margin-bottom:2px; color:#a855f7;">🏢 ${name}</div>
+          <div style="color:var(--popup-muted); font-size:10px; margin-bottom:4px;">${place}${proj.recent_transactions && proj.recent_transactions[0] && proj.recent_transactions[0].remaining_lease_years ? ` · ${Math.round(proj.recent_transactions[0].remaining_lease_years)}y lease` : ''}</div>
           <div style="display:flex; justify-content:space-between;">
             <span style="font-size:11px;">${proj.tx_count} transactions</span>
             <span style="font-weight:600; font-size:11px; color:#a855f7;">$${App.formatNumber(App.psmToPsf(proj.avg_psm))}/sqft</span>
@@ -196,7 +209,7 @@ const TransactionMap = {
       marker.bindPopup(popupHtml, { maxHeight: 280 });
 
       this.markers.push(marker);
-      this.addressMarkers[proj.project.toUpperCase()] = {
+      this.addressMarkers[this.addressKey(address)] = {
         marker,
         originalStyle: {
           radius: Math.min(10, 5 + Math.sqrt(proj.tx_count || 1)),
@@ -282,7 +295,7 @@ const TransactionMap = {
     const typePsf = {};
     for (const tx of markerData) {
       const t = tx.flat_type || 'UNKNOWN';
-      const tier = this.getLeaseTier(tx.remaining_lease_years || 0);
+      const tier = this.leaseTierOf(tx);
       const key = `${t}|${tier}`;
       if (!tierPsf[key]) tierPsf[key] = [];
       tierPsf[key].push(tx.price_per_sqm || 0);
@@ -307,7 +320,7 @@ const TransactionMap = {
     // Group transactions by address for combined popups
     const addressGroups = {};
     for (const tx of markerData) {
-      const key = `${tx.block} ${tx.street_name}`.trim().toUpperCase();
+      const key = this.addressKey(tx);
       if (!addressGroups[key]) addressGroups[key] = [];
       addressGroups[key].push(tx);
     }
@@ -323,8 +336,7 @@ const TransactionMap = {
       if (isPrivatePinned &&
           Math.abs(first.lat - resolvedData.lat) < 0.0001 &&
           Math.abs(first.lng - resolvedData.lng) < 0.0001) {
-        txList.sort((a, b) => (b.month || '').localeCompare(a.month || ''));
-        privateProjectTxs = txList;
+        privateProjectTxs = [...(privateProjectTxs || []), ...txList].sort((a, b) => (b.month || '').localeCompare(a.month || ''));
         continue;
       }
 
@@ -334,14 +346,14 @@ const TransactionMap = {
       const recent = txList[0];
       // Deal score coloring (both HDB and private): green → blue → red
       const t = recent.flat_type || 'UNKNOWN';
-      const tier = this.getLeaseTier(recent.remaining_lease_years || 0);
+      const tier = this.leaseTierOf(recent);
       const key = `${t}|${tier}`;
       const medianPsm = tierMedianPsf[key] || typeMedianPsf[t] || overallMedianPsf;
       const style = this.getValueStyle(recent.price_per_sqm || 0, medianPsm);
       const markerColor = style.color;
       const radius = style.radius;
       // Border: purple ring for private, white for HDB
-      const isPrivate = recent.is_private;
+      const isPrivate = recent.is_private || resolvedData?.isPrivate; // a project page draws only its own sales here
       const isSearched = this.isSearchedBlock(addrKey, resolvedData);
       const borderColor = isSearched ? '#ef4444' : isPrivate ? '#a855f7' : '#fff';
       const borderWeight = isSearched || isPrivate ? 4 : 1;
@@ -483,26 +495,6 @@ const TransactionMap = {
     this._highlightedMarker = entry;
   },
 
-  highlightProject(projectName) {
-    // For private projects stored by project name (block field)
-    this.unhighlight();
-    const key = projectName.toUpperCase();
-    const entry = this.addressMarkers[key];
-    if (!entry || !this.map) return;
-    const { marker, originalStyle } = entry;
-    marker.setStyle({
-      radius: originalStyle.radius + 6,
-      fillColor: '#fbbf24',
-      color: '#fef08a',
-      weight: 3,
-      opacity: 1,
-      fillOpacity: 1,
-    });
-    marker.bringToFront();
-    marker.openPopup();
-    this._highlightedMarker = entry;
-  },
-
   unhighlight() {
     if (!this._highlightedMarker) return;
     const { marker, originalStyle } = this._highlightedMarker;
@@ -529,6 +521,12 @@ const TransactionMap = {
       '5 ROOM': '5RM',
     };
     return map[type] || type;
+  },
+
+  /** Homes are priced against others in the same tier. Freehold has no lease years, and neither has an unknown lease. */
+  leaseTierOf(tx) {
+    if (tx.is_freehold) return 'freehold';
+    return tx.remaining_lease_years == null ? 'unknown' : this.getLeaseTier(tx.remaining_lease_years);
   },
 
   getLeaseTier(remainingLeaseYears) {

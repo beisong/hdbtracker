@@ -921,7 +921,7 @@ describe('MRT station search', () => {
     const run = async (popular, found) => {
       calls.length = 0;
       ctx.API.getStationOverview = async () => ({ hdb: { town_summary: { most_popular_type: popular, total_transactions_12m: 0 } }, priv: { found } });
-      await App._showMrtStation(all[0]);
+      await App._showMrtStation(all[0], request => request);
       return [...calls];
     };
     try {
@@ -934,7 +934,7 @@ describe('MRT station search', () => {
   });
 
   it('/mrt/<slug> searches the station; an unknown slug only alerts', async () => {
-    const input = { value: '' };
+    const input = { value: '', classList: { add() {}, remove() {}, contains: () => false } };
     const alerts = [];
     const saveFns = { search: App.search, showAlert: App.showAlert };
     const origGet = ctx.document.getElementById;

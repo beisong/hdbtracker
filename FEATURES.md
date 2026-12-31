@@ -602,10 +602,6 @@ same title/description after each client-side navigation.
 - `og:image` never overridden; `og:*` only replaced, never added. Preview-bot list must stay a subset of `BOT_PATTERNS`.
 - Edge comment says `min_machines_running = 0`; `fly.toml` says 1.
 
-**⚠ Suspected bugs**
-- `public/js/api.js` defines `getSeoMetadata` **twice** (the first with `head=1`, the second without — verified);
-  the later wins, so the SPA downloads full bot payloads on every navigation.
-
 ---
 
 ## 15. Sitemap, robots & crawl control
@@ -835,14 +831,6 @@ the rest were read in the code, not run.
 - 2008-03 `JADE SPRING @ YISHUN` key lacks the required suffix (§12).
 - No map position: HDB blocks 464B Clementi Ave 1, 34 and 42A Margaret Dr, and one landed sale filed under
   `DYSON ROAD\CHANCERY HILL ROAD` (OneMap doesn't know them).
-
-**Search engines**
-- Duplicate indexable URLs (**Live**): the canonical is built from the requested slug, so `/hdb/BEDOK`, or a partial slug such as
-  `/private/pinery` that resolves by fuzzy match, is its own canonical. Private, town and town × room branches.
-- EC pages claim a wrong MOP year (**Live**: The Rivervale, a 1990s EC, says "MOP 2022"): the year comes from the first sale in the
-  data, and the guard `earliest_month > '2017-03'` ignores that URA data only starts about 5 years back.
-- BTO bot pages print "0 sqft" and "a 0-year wait" for null area / waiting time (**Live**: `/bto/yishun-natura`).
-- `public/js/api.js` defines `getSeoMetadata` twice — `head=1` is never sent (§14).
 
 **Search and results pages**
 - Postal radius search keeps `town = ?`; `/api/nearby-hdb` doesn't — they disagree at town borders (§3).

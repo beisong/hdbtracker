@@ -182,6 +182,21 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     [null,'CONDOMINIUM',null,'OLD GROVE ROAD',null,100,'FREEHOLD',null,1000000,10000,'2022-01','URA_PRIVATE','OLD GROVE','25','OCR','3','Strata'],
   ];
 
+  // Executive condominiums, district 27 (99-year lease, so lease start = sale year - (99 - remaining)):
+  // a 1990s EC, one that reached MOP inside the data window, one still selling new units, one sold
+  // out but too young for MOP, and one with a "resale" far too early in its lease to be real
+  const ecs = [
+    [null,'EXECUTIVE CONDOMINIUM',null,'OLD EC ROAD',null,110,'99-YR LEASEHOLD',74,1000000,9090,'2023-06','URA_PRIVATE','NINETIES EC','27','OCR','3','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'OLD EC ROAD',null,110,'99-YR LEASEHOLD',73,1100000,10000,'2024-08','URA_PRIVATE','NINETIES EC','27','OCR','3','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'MID EC ROAD',null,100,'99-YR LEASEHOLD',90,1300000,13000,'2024-03','URA_PRIVATE','MIDLIFE EC','27','OCR','3','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'MID EC ROAD',null,100,'99-YR LEASEHOLD',89,1350000,13500,'2025-02','URA_PRIVATE','MIDLIFE EC','27','OCR','3','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',97,1500000,15000,'2024-07','URA_PRIVATE','NEWBORN EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1520000,15200,'2025-01','URA_PRIVATE','NEWBORN EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1400000,14000,'2023-01','URA_PRIVATE','SOLDOUT EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',96,1400000,14000,'2023-02','URA_PRIVATE','MISCODED EC','27','OCR','1','Strata'],
+    [null,'EXECUTIVE CONDOMINIUM',null,'NEW EC ROAD',null,100,'99-YR LEASEHOLD',95,1500000,15000,'2024-06','URA_PRIVATE','MISCODED EC','27','OCR','3','Strata'],
+  ];
+
   const insertAll = db.transaction((rows) => {
     for (const row of rows) insertTx.run(...row);
   });
@@ -198,7 +213,7 @@ function createFixtureDb(dbPath = FIXTURE_DB_PATH) {
     ['CENTRAL AREA','3 ROOM','4','SELEGIE RD','40 TO 42',65,'MODEL A',90,900000,13846,'2025-04','HDB',null,null,null,'Resale',null],
     ['CENTRAL AREA','4 ROOM','5','SELEGIE RD','10 TO 12',90,'MODEL A',60,500000,5555,'2025-05','HDB',null,null,null,'Resale',null],
   ];
-  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove, ...mixedLabels]);
+  insertAll([...bedokHdb, ...bedokNorthExtra, ...toaPayohHdb, ...skyHabitat, ...theCanopy, ...sky, ...punggolFreshview, ...centralAreaSkewed, ...landed, ...oldGrove, ...mixedLabels, ...ecs]);
 
   // Project coords
   const insertCoord = db.prepare(`

@@ -144,6 +144,58 @@ describe('GET /api/seo/metadata', () => {
     expect(partial.body.title).toMatch(/^SKY HABITAT /);
   });
 
+  it('points every spelling of a page at one canonical URL', async () => {
+    const BASE = 'https://worthit.canlah.app';
+    const cases = {
+      '/hdb/BEDOK': '/hdb/bedok',
+      '/hdb/BEDOK/4-room': '/hdb/bedok/4-room',
+      '/private/habitat': '/private/sky-habitat',
+      '/private/SKY-HABITAT': '/private/sky-habitat',
+    };
+    for (const [route, canonical] of Object.entries(cases)) {
+      const { body } = await request.get('/api/seo/metadata').query({ route });
+      expect(body.canonical, route).toBe(BASE + canonical);
+      expect(body.json_ld, route).not.toContain(BASE + route + '"');
+    }
+  });
+
+  describe('EC pages and the 5-year MOP', () => {
+    const page = async slug => (await request.get(`/api/seo/metadata?route=/private/${slug}`)).body;
+
+    it('gives no MOP year for an old EC whose first sale in our data is years after its MOP', async () => {
+      const { title, content_html } = await page('nineties-ec');
+      expect(title + content_html).not.toMatch(/MOP (was reached around )?\d{4}/);
+      expect(content_html).toContain('has passed its 5-year Minimum Occupation Period (MOP).');
+    });
+
+    it('gives the MOP year when the lease start fits the first resale', async () => {
+      const { title, content_html } = await page('midlife-ec');
+      expect(title).toContain('| MOP 2024');
+      expect(content_html).toContain('MOP was reached around 2024');
+    });
+
+    it('never says an EC with only new sales has reached MOP, however slowly it sells', async () => {
+      const { title, content_html } = await page('newborn-ec');
+      expect(title).toContain('New EC Launch');
+      expect(content_html).not.toMatch(/has passed its 5-year/);
+    });
+
+    it('calls an EC neither new nor past MOP when it is sold out and too young, whatever one early record says', async () => {
+      for (const slug of ['soldout-ec', 'miscoded-ec']) {
+        const { title, content_html } = await page(slug);
+        expect(title + content_html, slug).not.toMatch(/New EC|new Executive Condominium|MOP/);
+        expect(content_html, slug).not.toContain('undefined');
+      }
+    });
+  });
+
+  it('links and breadcrumbs of a room-type page use the clean address too', async () => {
+    for (const route of ['/hdb/BEDOK', '/hdb/BEDOK/4-room']) {
+      const { body } = await request.get('/api/seo/metadata').query({ route });
+      expect(body.json_ld + body.content_html, route).not.toContain('/hdb/BEDOK');
+    }
+  });
+
   it('pads short private titles with the district and formats psf with commas', async () => {
     const res = await request.get('/api/seo/metadata?route=/private/sky');
     expect(res.body.title).toBe('SKY Condo Resale Price — $929 psf, District 11 | WorthIt');
@@ -201,6 +253,14 @@ describe('GET /api/seo/metadata — BTO', () => {
     const res = await request.get('/api/seo/metadata?route=/bto/bedok-vista-crest');
     expect(res.body.title).toMatch(/BTO Price/);
     expect(res.body.content_html).not.toMatch(/Resale Transactions/);
+  });
+
+  it('leaves out the waiting time when it is unknown', async () => {
+    // PUNGGOL FRESHVIEW: no waiting_months, not past MOP, and its town has a recent resale
+    const { body } = await request.get('/api/seo/metadata?route=/bto/punggol-freshview');
+    expect(body.content_html).toContain('Is Punggol Freshview cheaper than resale flats nearby?');
+    expect(body.content_html).not.toMatch(/0-year wait/);
+    expect(body.content_html).toContain('BTO flats priced $300k–$330k (excluding grants, full 99-year lease).');
   });
 
   it('studio-only /bto/golden-clover explains why there are no resales', async () => {

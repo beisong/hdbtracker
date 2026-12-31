@@ -105,6 +105,30 @@ describe('App.formatNumber', () => {
   it('formats 0 as "0"', () => expect(App.formatNumber(0)).toBe('0'));
 });
 
+// ─── App.btoPriceRange ─────────────────────────────────────────────────────
+describe('App.btoPriceRange', () => {
+  it('shows both ends', () => expect(App.btoPriceRange({ price_min: 164000, price_max: 201000 })).toBe('$164,000–$201,000'));
+  it('shows one price when both ends match', () => expect(App.btoPriceRange({ price_min: 164000, price_max: 164000 })).toBe('$164,000'));
+  it('shows "From" when only the lowest price is known', () => expect(App.btoPriceRange({ price_min: 164000, price_max: null })).toBe('From $164,000'));
+  it('shows "Up to" when only the highest price is known', () => expect(App.btoPriceRange({ price_min: null, price_max: 201000 })).toBe('Up to $201,000'));
+  it('is null when neither is', () => expect(App.btoPriceRange({ price_min: null, price_max: null })).toBeNull());
+});
+
+// ─── API.getSeoMetadata ────────────────────────────────────────────────────
+describe('API.getSeoMetadata', () => {
+  it('asks for head fields only, not the whole bot page', async () => {
+    const urls = [];
+    const apiCtx = vm.createContext({
+      window: {}, URLSearchParams, console,
+      fetch: async url => { urls.push(url); return { ok: true, json: async () => ({}) }; },
+    });
+    const src = fs.readFileSync(path.join(__dirname, '../../public/js/api.js'), 'utf8');
+    vm.runInContext(src + '\nglobalThis.API = API;', apiCtx);
+    await apiCtx.API.getSeoMetadata('/hdb/bedok');
+    expect(urls[0]).toMatch(/\/api\/seo\/metadata\?route=%2Fhdb%2Fbedok&head=1$/);
+  });
+});
+
 // ─── App.formatMonth ──────────────────────────────────────────────────────
 describe('App.formatMonth', () => {
   it('returns "--" for null', () => expect(App.formatMonth(null)).toBe('--'));

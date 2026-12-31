@@ -2464,6 +2464,16 @@ function slugToBtoProject(slug) {
   return rows.find(r => townToSlug(r.display_name || r.project) === slug) || null;
 }
 
+// Year an EC reached MOP, or null when the data can't tell. URA data only starts about 5 years
+// back, so the first resale we hold is often years after MOP. It marks the MOP only when it isn't
+// at the start of the data and the lease began 7-11 years earlier (build ~3-4 years, then 5 of MOP).
+function ecMopYear(firstResale) {
+  const dataStart = db.prepare("SELECT MIN(month) AS m FROM transactions WHERE dataset_source = 'URA_PRIVATE'").get().m;
+  if (firstResale.remaining_lease_years == null || monthsBetween(dataStart, firstResale.month) < 12) return null;
+  const leaseAge = 99 - firstResale.remaining_lease_years;
+  return leaseAge >= 7 && leaseAge <= 11 ? parseInt(firstResale.month.substring(0, 4)) : null;
+}
+
 // Flat-type slug helpers — power /hdb/<town>/<flat-type> programmatic pages
 const FLAT_TYPE_SLUGS = {
   '2 ROOM': '2-room',
@@ -2529,6 +2539,13 @@ function fmtPrice(p) {
   if (k >= 1000) return `$${(p / 1000000).toFixed(2)}M`;
   if (p >= 1000) return `$${k}k`;
   return `$${Math.round(p)}`;
+}
+
+// Launch price range. For many older launches we only have the "from" price.
+function fmtPriceRange(min, max) {
+  if (min && max) return min === max ? fmtPrice(min) : `${fmtPrice(min)}–${fmtPrice(max)}`;
+  if (min) return `from ${fmtPrice(min)}`;
+  return max ? `up to ${fmtPrice(max)}` : '--';
 }
 
 function fmtPsf(psm) {
@@ -3100,7 +3117,7 @@ app.get('/api/seo/metadata', (req, res) => {
             faqs.push({
               '@type': 'Question',
               name: `How much does a flat at ${head.display_name} cost?`,
-              acceptedAnswer: { '@type': 'Answer', text: `${head.display_name} flats range from ${fmtPrice(Math.min(...prices))} to ${fmtPrice(Math.max(...prices))} (excluding grants), across ${flats.map(f => f.bto_label).join(', ')}.` },
+              acceptedAnswer: { '@type': 'Answer', text: `${head.display_name} flats ${flats.some(f => f.price_max) ? `range from ${fmtPrice(Math.min(...prices))} to ${fmtPrice(Math.max(...prices))}` : `start from ${fmtPrice(Math.min(...prices))}`} (excluding grants), across ${flats.map(f => f.bto_label).join(', ')}.` },
             });
           }
           if (head.waiting_months) {
@@ -3117,11 +3134,11 @@ app.get('/api/seo/metadata', (req, res) => {
               acceptedAnswer: { '@type': 'Answer', text: `${head.display_name} is past its 5-year MOP and has had ${projectResale.total_count} resale transactions since ${projectResale.first_resale_month}. Median resale prices: ${projectResale.by_type.map(t => `${flatTypeLabel(t.flat_type)} ${fmtPrice(t.median_price)}${t.basis === '12m' ? ' (last 12 months)' : ''}${t.change_pct != null ? `, ${t.change_pct >= 0 ? 'up' : 'down'} ${Math.abs(t.change_pct)}% vs the launch price` : ''}`).join('; ')}.` },
             });
           }
-          if (townMedian?.avg_price && prices.length && !projectResale) {
+          if (townMedian?.avg_price && (flats[0].price_min || flats[0].price_max) && !projectResale) {
             faqs.push({
               '@type': 'Question',
               name: `Is ${head.display_name} cheaper than resale flats nearby?`,
-              acceptedAnswer: { '@type': 'Answer', text: `Resale ${flatTypeLabel(flats[0].resale_flat_type)} flats in ${townDisplay} have averaged ${fmtPrice(townMedian.avg_price)} in the past 12 months, compared to ${head.display_name}'s BTO price of ${fmtPrice(flats[0].price_min)}–${fmtPrice(flats[0].price_max)} (excluding grants, full 99-year lease, but a ${Math.round(head.waiting_months / 12)}-year wait).` },
+              acceptedAnswer: { '@type': 'Answer', text: `Resale ${flatTypeLabel(flats[0].resale_flat_type)} flats in ${townDisplay} have averaged ${fmtPrice(townMedian.avg_price)} in the past 12 months, with ${head.display_name}'s BTO flats priced ${fmtPriceRange(flats[0].price_min, flats[0].price_max)} (excluding grants, full 99-year lease${head.waiting_months ? `, but a ${Math.round(head.waiting_months / 12)}-year wait` : ''}).` },
             });
           }
         }
@@ -3129,8 +3146,8 @@ app.get('/api/seo/metadata', (req, res) => {
         const flatRows = flats.map(f => `<tr>
           <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${f.bto_label}</td>
           <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${f.floor_area_sqm ? `${Math.round(f.floor_area_sqm * 10.7639)} sqft` : '--'}</td>
-          <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${f.units}</td>
-          <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtPrice(f.price_min)}–${fmtPrice(f.price_max)}</td>
+          <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${f.units ?? '--'}</td>
+          <td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${fmtPriceRange(f.price_min, f.price_max)}</td>
         </tr>`).join('');
 
         meta.json_ld = JSON.stringify({
@@ -3212,8 +3229,9 @@ app.get('/api/seo/metadata', (req, res) => {
       }
     } else if (/^\/hdb\/[^/]+\/[^/]+$/.test(route)) {
       // Town × flat-type page, e.g. /hdb/tampines/4-room
-      const [, townSlug, ftSlug] = route.match(/^\/hdb\/([^/]+)\/([^/]+)$/);
-      const town = slugToTown(townSlug);
+      const [, requestedSlug, ftSlug] = route.match(/^\/hdb\/([^/]+)\/([^/]+)$/);
+      const town = slugToTown(requestedSlug);
+      const townSlug = town && townToSlug(town); // every link uses the clean spelling, whatever was requested
       const flatType = SLUG_TO_FLAT_TYPE[ftSlug];
       if (town && flatType && db) {
         const townDisplay = titleCase(town);
@@ -3332,8 +3350,8 @@ app.get('/api/seo/metadata', (req, res) => {
         }
       }
     } else if (route.startsWith('/hdb/')) {
-      const slug = route.replace('/hdb/', '');
-      const town = slugToTown(slug);
+      const town = slugToTown(route.replace('/hdb/', ''));
+      const slug = town && townToSlug(town);
       if (town && db) {
         const townDisplay = titleCase(town);
         const monthsAgo12 = monthsAgoStr(12);
@@ -3501,19 +3519,21 @@ app.get('/api/seo/metadata', (req, res) => {
           const primaryFlatType = typeRow?.flat_type;
           const isEC = primaryFlatType === 'EXECUTIVE CONDOMINIUM';
 
-          // Detect new launch vs resale-after-MOP for ECs:
-          // High avg monthly velocity = primary sales (new launch); low = resale market
-          const dataMonths = Math.max(1,
-            (parseInt(info.latest_month.substring(0, 4)) - parseInt(info.earliest_month.substring(0, 4))) * 12 +
-            parseInt(info.latest_month.substring(5, 7)) - parseInt(info.earliest_month.substring(5, 7)) + 1
-          );
-          const avgTxPerMonth = info.tx_count / dataMonths;
-          const isNewLaunch = isEC && avgTxPerMonth > 8;
-          const isMOPReached = isEC && !isNewLaunch;
-          // Only show MOP year if project started mid-range (not at our 2017-01 data start)
-          const mopYear = isMOPReached && info.earliest_month > '2017-03'
-            ? parseInt(info.earliest_month.substring(0, 4))
-            : null;
+          // An EC can't be resold before its 5-year MOP, so a resale means MOP has passed. Building
+          // takes 2+ years too, so a "resale" under 7 years into the lease (99 - 92) is a bad record.
+          const firstResale = isEC ? db.prepare(`
+            SELECT month, remaining_lease_years FROM transactions
+            WHERE dataset_source = 'URA_PRIVATE' AND project = ? AND type_of_sale = '3'
+              AND (remaining_lease_years IS NULL OR remaining_lease_years <= 92)
+            ORDER BY month LIMIT 1
+          `).get(project) : null;
+          const isMOPReached = !!firstResale;
+          // Neither is set for an EC that is sold out but still inside its MOP
+          const isNewLaunch = isEC && !isMOPReached && !!db.prepare(`
+            SELECT 1 FROM transactions
+            WHERE dataset_source = 'URA_PRIVATE' AND project = ? AND type_of_sale = '1' AND month >= ? LIMIT 1
+          `).get(project, monthsAgoStr(12));
+          const mopYear = isMOPReached ? ecMopYear(firstResale) : null;
 
           const propertyLabel = isEC ? 'EC' : 'Condo';
           let titleTag = '';
@@ -3526,7 +3546,8 @@ app.get('/api/seo/metadata', (req, res) => {
           const priceRange = info.min_price && info.max_price && info.min_price !== info.max_price
             ? `, ${fmtPrice(info.min_price)}–${fmtPrice(info.max_price)}` : '';
           meta.description = `${info.project} ${isEC ? 'EC' : 'condo'} resale prices, District ${info.district}${info.market_segment ? ` (${info.market_segment})` : ''}: ${info.tx_count.toLocaleString()} sales since ${info.earliest_month.substring(0, 4)}, avg ${fmtPrice(info.avg_price)} (${fmtPsf(info.avg_psm)})${priceRange}. URA history & trends.`;
-          meta.canonical = `${SEO_BASE_URL}/private/${slug}`;
+          // The resolved project's own slug, not the requested one: partial and upper-case slugs resolve too
+          meta.canonical = `${SEO_BASE_URL}/private/${townToSlug(info.project)}`;
           meta.og_title = `${info.project} — ${propertyLabel} Resale Prices Singapore`;
           meta.og_description = `${info.tx_count.toLocaleString()} transactions. Average ${fmtPrice(info.avg_price)} (${fmtPsf(info.avg_psm)}).`;
 
@@ -3588,7 +3609,7 @@ app.get('/api/seo/metadata', (req, res) => {
             ],
           });
 
-          const ecBadge = isEC
+          const ecBadge = isNewLaunch || isMOPReached
             ? `<span style="display:inline-block;padding:2px 8px;background:${isNewLaunch ? '#f59e0b' : '#10b981'};color:white;border-radius:4px;font-size:0.75rem;font-weight:600;margin-left:8px">${isNewLaunch ? 'New EC Launch' : `MOP ${mopYear || 'Reached'}`}</span>`
             : '';
 

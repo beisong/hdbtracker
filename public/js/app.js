@@ -2,6 +2,9 @@
  * WorthIt — Main App Logic (Area Market Overview)
  */
 
+// Thrown to stop opening a page once something newer was opened (App._navigate)
+const SUPERSEDED = Symbol('superseded');
+
 const App = {
   selectedFlatTypes: new Set(),
   currentTown: null,
@@ -144,8 +147,13 @@ const App = {
   },
 
   /** Read URL path and trigger appropriate search */
-  async handleUrlRoute() {
-    const path = window.location.pathname;
+  handleUrlRoute() {
+    const { pathname, search } = window.location; // kept, so that reopening doesn't read an address opened since
+    return this._navigate(latest => this._openRoute(latest, pathname, search));
+  },
+
+  async _openRoute(latest, path, queryString) {
+    const address = window.location.pathname;
 
     // /compare/<a>-vs-<b>[-vs-<c>][/<flat-type>] — side-by-side town comparison
     const cmp = this.parseCompareRoute(path);
@@ -153,12 +161,12 @@ const App = {
       // Opened before /api/towns has answered (cold API, see init()) — wait for the town list
       // rather than falling through. _townsReady only exists once init() loads towns lazily.
       if (!this._townsLoaded && this._townsReady) {
-        await this._townsReady;
-        if (window.location.pathname !== path) return; // user navigated away meanwhile
+        await latest(this._townsReady);
+        if (window.location.pathname !== address) return; // the address changed meanwhile
       }
       const towns = cmp.slugs.map(s => this._townFromSlug(s));
       if (towns.every(Boolean)) {
-        await this.loadCompare(towns, cmp.flatType);
+        await latest.handOver(() => this.loadCompare(towns, cmp.flatType));
         return;
       }
     }
@@ -172,8 +180,8 @@ const App = {
       const townSlug = slug.toUpperCase().replace(/-/g, ' ');
       // Opened before /api/towns has answered (cold API) — wait for it rather than falling through
       if (!this._townsLoaded && this._townsReady) {
-        await this._townsReady;
-        if (window.location.pathname !== path) return; // user navigated away meanwhile
+        await latest(this._townsReady);
+        if (window.location.pathname !== address) return; // the address changed meanwhile
       }
       const town = (this._towns || []).find(t =>
         t === townSlug ||
@@ -187,7 +195,7 @@ const App = {
         if (ftSlug && FT_BY_SLUG[ftSlug]) this.selectedFlatTypes.add(FT_BY_SLUG[ftSlug]);
         this._updateFlatTypeUI();
         document.getElementById('search-input').value = town.replace(/\w\S*/g, w => w.charAt(0) + w.slice(1).toLowerCase());
-        await this.search();
+        await latest.handOver(() => this.search());
         return;
       }
     }
@@ -195,12 +203,12 @@ const App = {
     // /mrt/<station-slug> — sales around an MRT station
     const mrtMatch = path.match(/^\/mrt\/([^/]+)$/);
     if (mrtMatch) {
-      await MrtNearest.load();
-      if (window.location.pathname !== path) return; // user navigated away meanwhile
+      await latest(MrtNearest.load());
+      if (window.location.pathname !== address) return;
       const station = MrtNearest.mrtStations().find(s => this._slugify(s.name) === mrtMatch[1].toLowerCase());
-      if (!station) { this.showAlert('MRT station not found.'); return; }
+      if (!station) { this.showAlert('MRT station not found.'); return false; }
       document.getElementById('search-input').value = `${station.name} MRT`;
-      await this.search();
+      await latest.handOver(() => this.search());
       return;
     }
 
@@ -208,7 +216,7 @@ const App = {
     const streetMatch = path.match(/^\/street\/([^/]+)$/);
     if (streetMatch) {
       document.getElementById('search-input').value = streetMatch[1].replace(/-+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-      await this.search({ street: streetMatch[1] });
+      await latest.handOver(() => this.search({ street: streetMatch[1] }));
       return;
     }
 
@@ -223,9 +231,9 @@ const App = {
     // /check/<6-digit code>?price=685000 — postal search + auto-run price check
     const checkMatch = path.match(/^\/check\/(\d{6})$/);
     if (checkMatch) {
-      const priceParam = new URLSearchParams(window.location.search).get('price');
+      const priceParam = new URLSearchParams(queryString).get('price');
       document.getElementById('search-input').value = checkMatch[1];
-      await this.search({ checkPrice: this.parsePrice(priceParam) });
+      await latest.handOver(() => this.search({ checkPrice: this.parsePrice(priceParam) }));
       return;
     }
 
@@ -233,7 +241,7 @@ const App = {
     const postalMatch = path.match(/^\/postal\/(\d{6})$/);
     if (postalMatch) {
       document.getElementById('search-input').value = postalMatch[1];
-      await this.search();
+      await latest.handOver(() => this.search());
       return;
     }
 
@@ -242,13 +250,13 @@ const App = {
     if (distMatch) {
       const code = distMatch[1].padStart(2, '0');
       document.getElementById('search-input').value = `D${code}`;
-      await this.search();
+      await latest.handOver(() => this.search());
       return;
     }
 
     // /bto — launch index (dispatches directly; no "search" concept for a listing)
     if (path === '/bto') {
-      await this.renderBtoIndex();
+      await latest.handOver(() => this.renderBtoIndex());
       return;
     }
 
@@ -257,10 +265,10 @@ const App = {
     // only exact-matches BTO keys, so search() is just the fallback for slugs that don't round-trip.
     const btoMatch = path.match(/^\/bto\/(.+)$/);
     if (btoMatch) {
-      if (await this._openBtoBySlug(btoMatch[1])) return;
+      if (await this._openBtoBySlug(btoMatch[1], latest)) return;
       const projectName = btoMatch[1].replace(/-/g, ' ');
       document.getElementById('search-input').value = projectName.replace(/\w\S*/g, w => w.charAt(0) + w.slice(1).toLowerCase());
-      await this.search();
+      await latest.handOver(() => this.search());
       return;
     }
 
@@ -271,40 +279,41 @@ const App = {
     if (privMatch) {
       const slug = privMatch[1];
       try {
-        const data = await API.getPrivateProjectOverviewBySlug(slug);
+        const data = await latest(API.getPrivateProjectOverviewBySlug(slug));
         if (data.found) {
           document.getElementById('search-input').value = data.project.project;
           this._showPrivateProject(data, '', null, null);
           return;
         }
       } catch (err) {
+        if (err === SUPERSEDED) throw err;
         console.error('Private slug lookup failed:', err);
       }
       // Fallback: search as a project name (replace hyphens with spaces)
       const projectName = slug.replace(/-/g, ' ');
       document.getElementById('search-input').value = projectName.replace(/\w\S*/g, w => w.charAt(0) + w.slice(1).toLowerCase());
-      await this.search();
+      await latest.handOver(() => this.search());
       return;
     }
 
     // /?q=<query> — search parameter
-    const params = new URLSearchParams(window.location.search);
-    const q = params.get('q');
+    const q = new URLSearchParams(queryString).get('q');
     if (q) {
       document.getElementById('search-input').value = q;
-      await this.search();
+      await latest.handOver(() => this.search());
     }
   },
 
   /** Open a BTO project by its exact slug; returns false (nothing rendered) when no project matches */
-  async _openBtoBySlug(slug) {
+  async _openBtoBySlug(slug, latest) {
     try {
-      const data = await API.getBtoProjectOverviewBySlug(slug);
+      const data = await latest(API.getBtoProjectOverviewBySlug(slug));
       if (!data || data.error) return false;
       document.getElementById('search-input').value = data.display_name || data.project;
       this._showBtoProject(data);
       return true;
     } catch (err) {
+      if (err === SUPERSEDED) throw err;
       console.error('BTO slug lookup failed:', err);
       return false;
     }
@@ -424,28 +433,7 @@ const App = {
 
     // Flat type buttons — multi-select; ALL clears selection
     document.querySelectorAll('.flat-type-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const value = btn.dataset.value;
-        if (value === 'ALL') {
-          this.selectedFlatTypes.clear();
-        } else if (this.selectedFlatTypes.has(value)) {
-          this.selectedFlatTypes.delete(value);
-        } else {
-          this.selectedFlatTypes.add(value);
-        }
-        // GA4 Event 5: select_flat_type
-        this.track('select_flat_type', { flat_types: this._getFlatTypeParam() });
-        this._updateFlatTypeUI();
-        // Re-filter only the results on screen (not a hidden page left over from before a compare / BTO index view)
-        const resultsShown = !document.getElementById('results-section')?.classList.contains('hidden');
-        if (this.currentTown || (resultsShown && (this.lastResolvedData?.isMrt || this.lastResolvedData?.isAddress))) this.search();
-        else if (resultsShown && this.lastResolvedData?.isStreet) this.search({ street: this.lastResolvedData.slug });
-        else if (!resultsShown) return;
-        else if (this.lastResolvedData?.isBto && this._btoData) {
-          this._renderBtoFiltered(this._btoData);
-          this._loadBtoMap(this._btoData);
-        } else if (this.allTransactions.length) this.applyTransactionFilters();
-      });
+      btn.addEventListener('click', () => this._pressRoomButton(btn.dataset.value));
     });
     this._updateFlatTypeUI();
 
@@ -604,8 +592,73 @@ const App = {
   /** Changes whenever another page is shown, so a response that arrives late can tell it is stale */
   _viewId: 0,
 
+  /**
+   * What is being opened, null when idle: `search` has the options of a search (null for a link), `reopen`
+   * starts it again (null once handed over), `interrupted` is what it interrupted, in the same form.
+   */
+  _loading: null,
+  _shownRooms: null, // rooms the page on screen was drawn with; null before the first page
+
+  /**
+   * The one way to open a page: only the newest may change it. `open` passes every request through
+   * latest(), which stops it (throws SUPERSEDED) once something newer was opened, so it must not touch
+   * the page or App state before its last request. It returns false (or throws) when there is nothing to
+   * show; then the page it interrupted opens after all. When `open` ends by calling another method that
+   * navigates, it does so through latest.handOver(), so that the two count as one.
+   * Returns what `open` returns, null when superseded.
+   */
+  async _navigate(open, search = null, interrupted = this._loading) {
+    // Skip what handed over, and an identical search: repeating it (also with other rooms) replaces it
+    while (interrupted && (!interrupted.reopen || (search && JSON.stringify(interrupted.search) === JSON.stringify(search)))) {
+      interrupted = interrupted.interrupted;
+    }
+    const mine = this._loading = { search, interrupted, reopen: () => this._navigate(open, search, interrupted) };
+    const view = this._viewId;
+    const latest = async request => {
+      const [result] = await Promise.allSettled([request]);
+      if (this._loading !== mine) throw SUPERSEDED;
+      if (result.status === 'rejected') throw result.reason;
+      return result.value;
+    };
+    latest.handOver = next => {
+      mine.reopen = null;
+      return next();
+    };
+    this._showSearching(!!search);
+    let result = false;
+    try {
+      result = await open(latest);
+      return result;
+    } catch (err) {
+      if (err === SUPERSEDED) return null;
+      throw err;
+    } finally {
+      if (this._loading === mine) {
+        this._loading = null;
+        this._showSearching(false);
+        if (result === false && interrupted) interrupted.reopen().catch(err => console.error('Reopen failed:', err));
+        else if (this._viewId === view) this._restoreControls();
+      }
+    }
+  },
+
+  /** Nothing new was opened: the controls show what is on screen again, so a press can be retried */
+  _restoreControls() {
+    if (this._compare && !document.getElementById('compare-section')?.classList.contains('hidden')) this._showCompareState();
+    if (!this._shownRooms || document.getElementById('results-section')?.classList.contains('hidden')) return;
+    this.selectedFlatTypes = new Set(this._shownRooms);
+    this._updateFlatTypeUI();
+  },
+
+  _showSearching(on) {
+    document.getElementById('search-btn').disabled = on;
+    document.getElementById('search-btn-text').classList[on ? 'add' : 'remove']('hidden');
+    document.getElementById('search-btn-loading').classList[on ? 'remove' : 'add']('hidden');
+  },
+
   _onResultsShown() {
     this._viewId++;
+    this._shownRooms = [...this.selectedFlatTypes];
     document.getElementById('bto-index-section')?.classList.add('hidden');
     // Show section jump bar and floating FAB (mobile only — hidden via CSS on sm+)
     const jumpBar = document.getElementById('section-jump-bar');
@@ -706,6 +759,38 @@ const App = {
     this._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2500);
   },
 
+  _pressRoomButton(value) {
+    if (value === 'ALL') {
+      this.selectedFlatTypes.clear();
+    } else if (this.selectedFlatTypes.has(value)) {
+      this.selectedFlatTypes.delete(value);
+    } else {
+      this.selectedFlatTypes.add(value);
+    }
+    // GA4 Event 5: select_flat_type
+    this.track('select_flat_type', { flat_types: this._getFlatTypeParam() });
+    this._updateFlatTypeUI();
+    return this._applyRooms();
+  },
+
+  /** Apply the selected rooms to what is loading, else to the page on screen */
+  _applyRooms() {
+    if (this._loading?.search) return this.search(this._loading.search);
+    if (this._loading) return; // a link is opening: it uses the rooms when it renders
+    // Not a hidden page left over from before a compare / BTO index view
+    if (document.getElementById('results-section')?.classList.contains('hidden')) return;
+    const page = this.lastResolvedData;
+    if (this.currentTown) return this.search({ query: this.currentPostalCode || this.currentTown });
+    if (page?.isMrt) return this.search({ query: page.projectName });
+    if (page?.isAddress) return this.search({ query: page.postal });
+    if (page?.isStreet) return this.search({ query: page.name, street: page.slug });
+    this._shownRooms = [...this.selectedFlatTypes];
+    if (page?.isBto && this._btoData) {
+      this._renderBtoFiltered(this._btoData);
+      this._loadBtoMap(this._btoData);
+    } else if (this.allTransactions.length) this.applyTransactionFilters();
+  },
+
   _resetTransactionFilters() {
     for (const id of ['tx-search', 'tx-filter-type', 'tx-filter-storey', 'tx-filter-lease']) {
       document.getElementById(id).value = '';
@@ -757,11 +842,16 @@ const App = {
   /**
    * street: open this street (slug) whatever the input says; its name can also be a condo's.
    * checkPrice: run the price check for this asking price once the block has loaded.
+   * query: search for this instead of the text in the search box.
+   * Returns true when a page was shown, false when not, null when something newer was opened meanwhile.
    */
-  async search({ street = null, checkPrice = null } = {}) {
-    const input = document.getElementById('search-input').value.trim();
-    if (!input) { this.showAlert('Please enter a town name, postal code, or project name.'); return; }
+  async search({ street = null, checkPrice = null, query = null } = {}) {
+    const input = (query ?? document.getElementById('search-input').value).trim();
+    if (!input) { this.showAlert('Please enter a town name, postal code, or project name.'); return false; }
+    return this._navigate(latest => this._search(latest, input, street, checkPrice), { street, checkPrice, query: input });
+  },
 
+  async _search(latest, input, street, checkPrice) {
     const isPostalCode = /^\d{6}$/.test(input);
     const mrtName = input.match(/^(.+?)\s+MRT(?:\s+STATION)?$/i)?.[1];
     const districtMatch = input.match(/^(?:D(?:ISTRICT)?\s*)(\d{1,2})$/i);
@@ -770,30 +860,22 @@ const App = {
     const _searchType = street ? 'street' : isPostalCode ? 'postal' : districtMatch ? 'district' : mrtName ? 'mrt' : 'town';
     this.track('search', { search_type: _searchType, query: input });
 
-    const btn = document.getElementById('search-btn');
-    const btnText = document.getElementById('search-btn-text');
-    const btnLoading = document.getElementById('search-btn-loading');
-    btn.disabled = true;
-    btnText.classList.add('hidden');
-    btnLoading.classList.remove('hidden');
-
     try {
       if (street) {
-        if (!await this._showStreet(street)) {
-          this.track('search_failed', { query: input, failure_reason: 'no_street' });
-          this.showAlert('Street not found.');
-        }
-        return;
+        if (await this._showStreet(street, latest)) return true;
+        this.track('search_failed', { query: input, failure_reason: 'no_street' });
+        this.showAlert('Street not found.');
+        return false;
       }
 
       // Check if input is a district code (e.g., "D01", "D22", "District 22")
       if (districtMatch) {
-        this.pinnedBlock = null;
-        this.currentPostalCode = null;
         const districtCode = districtMatch[1].padStart(2, '0');
-        const data = await API.getDistrictOverview(districtCode);
+        const data = await latest(API.getDistrictOverview(districtCode));
         if (data.found) {
           this.currentTown = null;
+          this.pinnedBlock = null;
+          this.currentPostalCode = null;
           this.lastResolvedData = {
             lat: null,
             lng: null,
@@ -802,71 +884,76 @@ const App = {
             district: data.district,
           };
           this.renderDistrictResults(data);
-          return;
+          return true;
         }
         this.track('search_failed', { query: input, failure_reason: 'no_district_data' });
         this.showAlert(`No data found for District ${districtCode}.`);
-        return;
+        return false;
       }
 
       // "<station> MRT" — a bare name stays a town/project search
       if (mrtName) {
-        await MrtNearest.load();
+        await latest(MrtNearest.load());
         const station = MrtNearest.mrtStations().find(s => s.name.toUpperCase() === mrtName.toUpperCase());
         if (station) {
-          await this._showMrtStation(station);
-          return;
+          await this._showMrtStation(station, latest);
+          return true;
         }
       }
 
       // First, try to resolve as HDB town/postal code (prioritize town names over private projects)
-      const resolved = await API.resolve(input);
+      const resolved = await latest(API.resolve(input));
       if (resolved.resolved && resolved.type === 'bto') {
-        const data = await API.getBtoProjectOverview(resolved.project);
+        const data = await latest(API.getBtoProjectOverview(resolved.project));
         if (data && !data.error) {
           this._showBtoProject(data);
-          return;
+          return true;
         }
         this.track('search_failed', { query: input, failure_reason: 'bto_overview_missing' });
         this.showAlert('Could not load this BTO project.');
-        return;
+        return false;
       } else if (resolved.type === 'address') {
-        await this._showAddress(resolved);
-        return;
+        await this._showAddress(resolved, latest);
+        return true;
       } else if (resolved.resolved) {
         // Successfully matched as HDB town — show HDB results
       } else if (!isPostalCode) {
         // Not a known HDB town and not a postal code — try matching private property projects
-        const projectResults = await API.searchPrivateProjects(input, 5);
+        const projectResults = await latest(API.searchPrivateProjects(input, 5));
         if (projectResults.projects && projectResults.projects.length > 0) {
           const exact = projectResults.projects.find(p =>
             p.project.toUpperCase() === input.toUpperCase()
           );
           // A full street name beats a project that only contains it
-          if (!exact && await this._showStreetNamed(input)) return;
+          if (!exact && await this._showStreetNamed(input, latest)) return true;
           const privateProject = exact || projectResults.projects[0];
-          const data = await API.getPrivateProjectOverview(privateProject.project);
+          const data = await latest(API.getPrivateProjectOverview(privateProject.project));
           if (data.found) {
             this._showPrivateProject(data, '', null, null);
-            return;
+            return true;
           }
-        } else if (await this._showStreetNamed(input)) {
-          return;
+        } else if (await this._showStreetNamed(input, latest)) {
+          return true;
         }
 
         this.track('search_failed', { query: input, failure_reason: 'no_hdb_no_private' });
         this.showAlert(resolved.message || 'Could not find a matching location.');
-        return;
+        return false;
       } else {
         this.track('search_failed', { query: input, failure_reason: resolved.unavailable ? 'postal_lookup_down' : 'postal_no_match' });
         this.showAlert(resolved.message || 'Could not find a matching location.');
-        return;
+        return false;
       }
+
+      // Fetch area overview — pass lat/lng for postal codes (distance-based block filter)
+      const road = (isPostalCode && resolved.road) ? resolved.road : null;
+      const searchLat = isPostalCode ? resolved.lat : null;
+      const searchLng = isPostalCode ? resolved.lng : null;
+      const data = await latest(API.getAreaOverview(resolved.town, this._getFlatTypeParam(), road, searchLat, searchLng));
 
       this.currentTown = resolved.town;
       this.lastResolvedData = resolved;
-
-      this.currentStreet = (isPostalCode && resolved.road) ? resolved.road : null;
+      this.currentStreet = road;
       this.currentPostalCode = isPostalCode ? input : null;
 
       // Parse block number from address so postal-code searches pin that block to top
@@ -877,27 +964,22 @@ const App = {
         this.pinnedBlock = null;
       }
 
-      // Fetch area overview — pass lat/lng for postal codes (distance-based block filter)
-      const searchLat = isPostalCode ? resolved.lat : null;
-      const searchLng = isPostalCode ? resolved.lng : null;
-      const data = await API.getAreaOverview(resolved.town, this._getFlatTypeParam(), this.currentStreet, searchLat, searchLng);
       const addressInfo = resolved.address ? ` (${resolved.address})` : '';
       this.renderResults(data, addressInfo, checkPrice);
+      return true;
 
     } catch (err) {
+      if (err === SUPERSEDED) throw err;
       console.error('Search error:', err);
       this.track('search_failed', { query: input, failure_reason: 'error', error_message: err.message });
       this.showAlert(`Search failed: ${err.message}`);
-    } finally {
-      btn.disabled = false;
-      btnText.classList.remove('hidden');
-      btnLoading.classList.add('hidden');
+      return false;
     }
   },
 
   /** Sales within 800m of a station: the town layout, or the district layout where no HDB sold in 12 months */
-  async _showMrtStation(station) {
-    const { hdb, priv } = await API.getStationOverview(station.lat, station.lng, this._getFlatTypeParam());
+  async _showMrtStation(station, latest) {
+    const { hdb, priv } = await latest(API.getStationOverview(station.lat, station.lng, this._getFlatTypeParam()));
     this.currentTown = null;
     this.currentStreet = null;
     this.currentPostalCode = null;
@@ -909,15 +991,15 @@ const App = {
   },
 
   /** A postal code that isn't an HDB block: the condo's own page, else sales within 800m of the building */
-  async _showAddress({ input, address, building, project, lat, lng }) {
+  async _showAddress({ input, address, building, project, lat, lng }, latest) {
     if (project) {
-      const data = await API.getPrivateProjectOverview(project);
+      const data = await latest(API.getPrivateProjectOverview(project));
       if (data.found) {
         this._showPrivateProject(data, ` (${address}, S${input})`, lat, lng);
         return;
       }
     }
-    const { hdb, priv } = await API.getStationOverview(lat, lng, this._getFlatTypeParam());
+    const { hdb, priv } = await latest(API.getStationOverview(lat, lng, this._getFlatTypeParam()));
     this.currentTown = null;
     this.currentStreet = null;
     this.currentPostalCode = input;
@@ -931,8 +1013,8 @@ const App = {
   },
 
   /** Sales within 300m of a street's whole line. False when there is no such street. */
-  async _showStreet(street) {
-    const overview = await API.getStreetOverview(street, this._getFlatTypeParam());
+  async _showStreet(street, latest) {
+    const overview = await latest(API.getStreetOverview(street, this._getFlatTypeParam()));
     if (!overview) return false;
     const { hdb, priv } = overview;
     const { name, slug, lines } = hdb.near_street;
@@ -947,9 +1029,9 @@ const App = {
   },
 
   /** Opens the street whose full name was typed ("tampines st 34"); a partial name never picks one */
-  async _showStreetNamed(input) {
-    const { streets } = await API.searchStreets(input, 1).catch(() => ({})); // never block the project search
-    return !!streets?.[0]?.exact && this._showStreet(streets[0].slug);
+  async _showStreetNamed(input, latest) {
+    const { streets } = await latest(API.searchStreets(input, 1).catch(() => ({}))); // never block the project search
+    return !!streets?.[0]?.exact && this._showStreet(streets[0].slug, latest);
   },
 
   _renderArea(hdb, priv) {
@@ -1662,13 +1744,16 @@ const App = {
    * Fetch block facts and show the card.
    * lookup: { postal } or { block, street }; presel: { flat_type, area, storey } from a transaction row.
    * checkPrice: asking price to check straight away.
+   * Returns false when another page or block was opened meanwhile.
    */
   async loadValuationCard(lookup, presel = {}, source = 'postal_search', checkPrice = null) {
     const sec = document.getElementById('valuation-section');
     const view = this._viewId;
+    const load = this._valLoad = {};
+    const stale = () => this._viewId !== view || this._valLoad !== load;
     try {
       const data = await API.getValuation(lookup);
-      if (this._viewId !== view) return; // user moved on while this loaded
+      if (stale()) return false;
       if (!data.found || !data.block_facts?.flat_types?.length) { sec.classList.add('hidden'); return; }
 
       const facts = data.block_facts;
@@ -1699,7 +1784,8 @@ const App = {
       }
     } catch (err) {
       console.error('Valuation card error:', err);
-      if (this._viewId === view) sec.classList.add('hidden');
+      if (stale()) return false;
+      sec.classList.add('hidden');
     }
   },
 
@@ -1870,13 +1956,12 @@ const App = {
 
   /** "Check a price like this" from a transaction row/card */
   async checkLikeThis(tx) {
-    const view = this._viewId;
-    await this.loadValuationCard(
+    const loaded = await this.loadValuationCard(
       { block: tx.block, street: tx.street_name },
       { flat_type: tx.flat_type, area: tx.floor_area_sqm, storey: tx.storey_range || null },
       'transaction_row'
     );
-    if (this._viewId !== view) return;
+    if (loaded === false) return;
     const sec = document.getElementById('valuation-section');
     if (!sec.classList.contains('hidden')) {
       document.getElementById('val-price-input').value = this.formatNumber(tx.resale_price);
@@ -2244,8 +2329,20 @@ const App = {
     });
   },
 
-  async renderBtoIndex() {
-    const data = await API.getBtoLaunches();
+  renderBtoIndex() {
+    return this._navigate(async latest => {
+      try {
+        this._showBtoIndex(await latest(API.getBtoLaunches()));
+      } catch (err) {
+        if (err === SUPERSEDED) throw err;
+        console.error('BTO list error:', err);
+        this.showAlert(`Could not load the BTO launches: ${err.message}`);
+        return false;
+      }
+    });
+  },
+
+  _showBtoIndex(data) {
     this._viewId++;
     document.getElementById('results-section')?.classList.add('hidden');
     document.getElementById('compare-section')?.classList.add('hidden');
@@ -2344,18 +2441,24 @@ const App = {
   },
 
   /** Fetch /api/area-overview for each town in parallel, then render the comparison */
-  async loadCompare(towns, flatType = null) {
+  loadCompare(towns, flatType = null) {
+    return this._navigate(latest => this._openCompare(latest, towns, flatType));
+  },
+
+  async _openCompare(latest, towns, flatType) {
     const unique = [...new Set(towns)].sort((a, b) => this._slugify(a).localeCompare(this._slugify(b)));
     if (unique.length < 2 || unique.length > 3) return;
     const subtitle = document.getElementById('compare-subtitle');
     if (subtitle) subtitle.textContent = 'Loading…';
     try {
       const ftParam = flatType ? this.ROOM_GROUPS[flatType].join(',') : 'ALL';
-      const results = await Promise.all(unique.map(t => API.getAreaOverview(t, ftParam)));
+      const results = await latest(Promise.all(unique.map(t => API.getAreaOverview(t, ftParam))));
       this.renderCompareResults(results, flatType);
     } catch (err) {
+      if (err === SUPERSEDED) throw err;
       console.error('Compare error:', err);
       this.showAlert(`Comparison failed: ${err.message}`);
+      return false;
     }
   },
 
@@ -2377,8 +2480,7 @@ const App = {
     const names = towns.map(t => this._titleCase(t));
     const ftLabel = flatType ? this.roomLabel(flatType) : 'All flat types';
     document.getElementById('compare-title').textContent = names.join(' vs ');
-    document.getElementById('compare-subtitle').textContent =
-      `${ftLabel} • HDB resale • Data as of ${this.formatMonth(datas[0]?.data_as_of)}`;
+    this._compare.subtitle = `${ftLabel} • HDB resale • Data as of ${this.formatMonth(datas[0]?.data_as_of)}`;
     document.getElementById('compare-share-btn').onclick = () => this.share();
 
     // Lowest $/sqft among towns with recent sales gets a badge (only meaningful with 2+)
@@ -2433,7 +2535,7 @@ const App = {
       btn.addEventListener('click', () => this.loadCompare(towns.filter(t => t !== btn.dataset.removeTown), flatType));
     });
 
-    this.renderCompareControls();
+    this._showCompareState();
 
     Charts.renderTrendChart({
       canvasId: 'compare-trend-chart',
@@ -2450,6 +2552,12 @@ const App = {
       history.replaceState({ type: 'compare', path }, '', path);
     }
     this.updateSeoForSearch('compare', { path });
+  },
+
+  _showCompareState() {
+    if (!this._compare) return;
+    document.getElementById('compare-subtitle').textContent = this._compare.subtitle;
+    this.renderCompareControls();
   },
 
   /** "+ Add town" (up to 3) and flat-type selects for the comparison on screen */
@@ -2709,9 +2817,11 @@ const App = {
     this.hideAc();
     // BTO picks open by exact slug: the label is the display_name, not the project key /api/resolve matches.
     // Track only on success — on a miss, search() fires its own 'search' event (no double count).
-    if (item.type === 'bto' && item.slug && await this._openBtoBySlug(item.slug)) {
-      this.track('search', { search_type: 'bto', query: item.value });
-      return;
+    if (item.type === 'bto' && item.slug) {
+      return this._navigate(async latest => {
+        if (!await this._openBtoBySlug(item.slug, latest)) return latest.handOver(() => this.search());
+        this.track('search', { search_type: 'bto', query: item.value });
+      });
     }
     if (item.type === 'street') { this.search({ street: item.slug }); return; }
     this.search();

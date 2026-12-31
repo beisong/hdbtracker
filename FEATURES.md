@@ -68,6 +68,11 @@ districts, private projects and BTO projects; submit dispatches to the right res
      exact town → **exact BTO key** → word-boundary partial town → `resolved:false`.
    - `type:'bto'` → §10. Town → §2/§3. Unresolved non-postal → private project search (exact name
      else first hit) → §7.
+   - Every way to open a page (search, route, autocomplete pick, `/bto`, compare) runs inside `App._navigate`: only the newest may
+     change the page or `App` state. Requests go through its `latest()`, which stops an older one (`SUPERSEDED`).
+   - Room buttons (`_pressRoomButton` → `_applyRooms`) repeat the search that is loading, else reload the page on screen, whatever
+     is in the search box. If nothing new loads, they go back to the rooms on screen (`_restoreControls`).
+   - When the newest finds nothing or fails, the page it interrupted opens after all.
 4. `findDbStreets` (4-step cascade: raw → compressed → expanded → keyword) is **not** in resolve; it
    runs inside `/api/area-overview` only when lat/lng are missing (§3).
 
@@ -826,13 +831,8 @@ the rest were read in the code, not run.
 **Search and results pages**
 - Postal pages: the trend and "Most Popular" cover the whole town without saying so, beside figures for a 500m circle (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
-- **Overlapping searches** (one planned PR, split off from #12: only the newest search may change the page, and a room button
-  applies to that search):
-  - The answer that arrives last takes over the page, even when it belongs to an older search.
-  - On town, postal and MRT pages, room buttons read the search box, not the page on screen: with an empty box they show an
-    alert and the list stays as it was, with unsearched words they open those. Street pages only have the empty-box alert.
-  - On `/bto` after Back, a room button can open the town viewed before.
-  - After two quick clicks on row prices, the slower answer is shown.
+- `/check` price: a room button pressed once the block shows reloads the page without the price (§6).
+- A link that fails to load through Back or Forward leaves the old page under the new address (§1).
 
 **Map**
 - Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).

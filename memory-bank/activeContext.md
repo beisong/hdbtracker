@@ -34,6 +34,7 @@
 
 ## Recent Changes (all deployed; live frontend `v=50`; older ones: `git log`)
 
+- **2027-01-01 (API)**: BTO phase pairs (Coralinus, Fernvale Vista, Jade Spring, The Coris) no longer share blocks: `manual` splits in `bto_project_blocks.json` from HDB per-block flat counts.
 - **2026-12-31 (v=50)**: PR #16 only the newest search/link may change the page (`App._navigate`); room buttons reload the page on screen. PR #17 removed unused `/api/flat-types`, `/api/private/property-types` and dead code.
 - **2026-12-31 (v=49)**: PRs #14–#15: map deal colours (freehold/unknown lease tiers), unnamed landed sales titled by street,
   two-street condos; postal searches cross town borders, condo 5-year change, district top projects, BTO rows with unknown

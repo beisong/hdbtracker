@@ -191,7 +191,7 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
 
 **Data flow**
 1. `load(tx, resolvedData)` keeps rows with lat/lng → `render` (destroys & rebuilds the map each call).
-2. Medians computed per `flat_type|leaseTier` (buckets ≥5), per type, overall; newest sale per
+2. Medians per `flat_type|leaseTier` (≥5), else HDB/private × tier (≥5), else fair (`dealMedians`); newest sale per
    address compared via `getValueStyle` (ratio 0.70→1.00 green→blue, 1.00→1.30 blue→red, clamped).
 3. Pin: BTO amber, private purple, else red. A postal search has no separate pin when its block has sales:
    that block's marker gets a red ring and holds both (`isSearchedBlock`). `MrtOverlay.restoreIfNeeded` after fit.
@@ -206,8 +206,8 @@ site; optional MRT lines; every popup and mobile card gets "🚇 450m to X (CODE
 - `leaseTierOf` (`map.js`): freehold and unknown leases (both null in the data) are tiers of their own.
 - `TransactionMap.addressKey` is the one address key, for markers and for table hover.
 - `addNearbyProjects` shows generic URA names by their street (or by the generic name when there is no street).
-- Deal colours: a type × tier group under 5 sales is compared with all leases of that type, and nearby-project markers
-  ignore leases altogether, so old leases still look cheap there.
+- Deal colours (`dealMedians`, also used by nearby HDB and nearby-project markers): type × tier group (≥5), else HDB or
+  private homes of the same tier (≥5), else fair. Never other leases, so an old lease can't look cheap for being old.
 - `loadPreGeocoded`: the pin holds the sales of the project's street nearest to it (`street_positions`) and those without a
   position; its other streets get their own markers.
 - Town flow renders the map twice (HDB, then after private merge).
@@ -830,6 +830,7 @@ the rest were read in the code, not run.
 - A link that fails to load through Back or Forward leaves the old page under the new address (§1).
 
 **Map**
-- Old leases look cheap in groups under 5 sales and among nearby-project markers (§4).
+- Deal colours: the "older" lease tier is everything under 75 years, so a 45-year lease can still look green beside
+  70-year leases (seen: 25 Sin Ming Rd on `/hdb/bishan`) (§4).
 - Nearby HDB markers can be outside the visible map on a project page (§7). Seen on `/private/the-canopy` in the test data.
 - Moving quickly between pages can log `_leaflet_pos` errors in the console; the markers are still right.

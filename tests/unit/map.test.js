@@ -58,6 +58,39 @@ describe('deal colours', () => {
   });
 });
 
+describe('an old lease is not a deal just for being old', () => {
+  // Five new 4-room flats at $10,000/sqm; two 50-year-old leases at $7,000 are too few for a group of their own
+  const hdb = (block, psm, lease) => sale(block, psm, { flat_type: '4 ROOM', is_private: false, remaining_lease_years: lease });
+  const sales = [...[1, 2, 3, 4, 5, 6].map(i => hdb(`N${i}`, 10000, 90)), hdb('O1', 7000, 50), hdb('O2', 7000, 50)];
+  const FAIR = ['#60a5fa', BLUE]; // no comparison to make: shown as fair
+
+  it('on the map of a search', () => {
+    TransactionMap.render(sales, null);
+    expect(FAIR).toContain(colourOf('O1'));
+  });
+
+  it('nor an HDB flat for being cheaper than condos of the same lease', () => {
+    const condos = [1, 2, 3, 4, 5].map(i => sale(`C${i}`, 20000 + i, { remaining_lease_years: 50 }));
+    TransactionMap.render([...condos, hdb('O1', 7000, 50)], null);
+    expect(FAIR).toContain(colourOf('O1'));
+  });
+
+  it('among nearby HDB blocks', () => {
+    TransactionMap.render([], null);
+    TransactionMap.addNearbyHDB(sales);
+    expect(FAIR).toContain(markers.find(m => m.popup?.includes('🏠 O1 ')).style.fillColor);
+  });
+
+  it('among nearby private projects', () => {
+    const project = (name, avg_psm, lease, tenure = '99-YR LEASEHOLD') => ({ project: name, street_name: 'KEW CRESCENT', latitude: 1.3 + avg_psm / 1e6,
+      longitude: 103.9, district: '16', market_segment: 'OCR', tx_count: 3, avg_price: 1, avg_psm,
+      recent_transactions: [{ month: '2025-05', property_type: 'CONDOMINIUM', price_per_sqm: avg_psm, remaining_lease_years: lease, tenure, floor_area_sqm: 100, resale_price: 1 }] });
+    TransactionMap.render([], null);
+    TransactionMap.addNearbyProjects([...[1, 2, 3, 4, 5].map(i => project(`NEW ${i}`, 20000 + i, 97)), project('OLD TOWERS', 12000, 54)], null);
+    expect(FAIR).toContain(markers.find(m => m.popup?.includes('OLD TOWERS')).style.fillColor);
+  });
+});
+
 describe('address keys', () => {
   it('a sale without a street gets the key the table uses', () => {
     TransactionMap.render([sale('100', 5000, { street_name: null }), sale('200', 5000, { street_name: undefined })], null);

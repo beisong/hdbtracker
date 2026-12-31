@@ -86,9 +86,7 @@ const TransactionMap = {
         addressGroups[key].push(tx);
       }
 
-      // Compute overall median price_per_sqm for deal-score coloring
-      const allPsm = markerData.map(m => m.price_per_sqm || 0).sort((a, b) => a - b);
-      const nearbyMedianPsm = allPsm[Math.floor(allPsm.length / 2)] || 0;
+      const dealMedianOf = this.dealMedians(markerData, tx => tx.flat_type, tx => tx.price_per_sqm);
 
       // Add markers for each HDB address
       const bounds = [];
@@ -97,7 +95,7 @@ const TransactionMap = {
         txList.sort((a, b) => (b.month || '').localeCompare(a.month || ''));
         const recent = txList[0];
 
-        const style = this.getValueStyle(recent.price_per_sqm || 0, nearbyMedianPsm);
+        const style = this.getValueStyle(recent.price_per_sqm || 0, dealMedianOf(recent));
         const marker = L.circleMarker([first.lat, first.lng], {
           radius: Math.min(10, 6 + txList.length * 0.3),
           fillColor: style.color,
@@ -151,12 +149,15 @@ const TransactionMap = {
     // Add nearby private project markers (coordinates already known)
     if (!this.map || !projects || projects.length === 0) return;
 
-    // Compute median avg_psm across all nearby projects for deal-score coloring
-    const projectPsm = projects
-      .filter(p => (!currentProject || p.project !== currentProject) && p.latitude && p.longitude && p.avg_psm)
-      .map(p => p.avg_psm)
-      .sort((a, b) => a - b);
-    const nearbyProjectMedianPsm = projectPsm[Math.floor(projectPsm.length / 2)] || 0;
+    // A project's type and lease are those of its latest sale
+    const leaseOf = p => {
+      const tx = p.recent_transactions?.[0] || {};
+      return { is_private: true, flat_type: tx.property_type, is_freehold: /FREEHOLD/i.test(tx.tenure || ''), remaining_lease_years: tx.remaining_lease_years };
+    };
+    const dealMedianOf = this.dealMedians(
+      projects.filter(p => (!currentProject || p.project !== currentProject) && p.latitude && p.longitude && p.avg_psm)
+        .map(p => ({ ...leaseOf(p), price_per_sqm: p.avg_psm })),
+      x => x.flat_type, x => x.price_per_sqm);
 
     const bounds = [];
     for (const proj of projects) {
@@ -169,7 +170,7 @@ const TransactionMap = {
       const name = address.block || address.street_name;
       const place = [address.block && address.street_name, `D${proj.district}`, proj.market_segment].filter(Boolean).join(' · ');
 
-      const style = this.getValueStyle(proj.avg_psm || 0, nearbyProjectMedianPsm);
+      const style = this.getValueStyle(proj.avg_psm || 0, dealMedianOf(leaseOf(proj)));
       const marker = L.circleMarker([proj.latitude, proj.longitude], {
         radius: Math.min(10, 5 + Math.sqrt(proj.tx_count || 1)),
         fillColor: style.color,
@@ -290,32 +291,7 @@ const TransactionMap = {
       bounds.push(...resolvedData.lines.flat());
     }
 
-    // Calculate per-type+lease-tier median $/sqft for value-based coloring
-    const tierPsf = {};
-    const typePsf = {};
-    for (const tx of markerData) {
-      const t = tx.flat_type || 'UNKNOWN';
-      const tier = this.leaseTierOf(tx);
-      const key = `${t}|${tier}`;
-      if (!tierPsf[key]) tierPsf[key] = [];
-      tierPsf[key].push(tx.price_per_sqm || 0);
-      if (!typePsf[t]) typePsf[t] = [];
-      typePsf[t].push(tx.price_per_sqm || 0);
-    }
-    const tierMedianPsf = {};
-    for (const [key, vals] of Object.entries(tierPsf)) {
-      if (vals.length >= 5) {
-        const sorted = [...vals].sort((a, b) => a - b);
-        tierMedianPsf[key] = sorted[Math.floor(sorted.length / 2)];
-      }
-    }
-    const typeMedianPsf = {};
-    for (const [t, vals] of Object.entries(typePsf)) {
-      const sorted = [...vals].sort((a, b) => a - b);
-      typeMedianPsf[t] = sorted[Math.floor(sorted.length / 2)] || 0;
-    }
-    const overallPsf = markerData.map(m => m.price_per_sqm || 0).sort((a, b) => a - b);
-    const overallMedianPsf = overallPsf[Math.floor(overallPsf.length / 2)] || 0;
+    const dealMedianOf = this.dealMedians(markerData, tx => tx.flat_type, tx => tx.price_per_sqm);
 
     // Group transactions by address for combined popups
     const addressGroups = {};
@@ -345,11 +321,7 @@ const TransactionMap = {
 
       const recent = txList[0];
       // Deal score coloring (both HDB and private): green → blue → red
-      const t = recent.flat_type || 'UNKNOWN';
-      const tier = this.leaseTierOf(recent);
-      const key = `${t}|${tier}`;
-      const medianPsm = tierMedianPsf[key] || typeMedianPsf[t] || overallMedianPsf;
-      const style = this.getValueStyle(recent.price_per_sqm || 0, medianPsm);
+      const style = this.getValueStyle(recent.price_per_sqm || 0, dealMedianOf(recent));
       const markerColor = style.color;
       const radius = style.radius;
       // Border: purple ring for private, white for HDB
@@ -521,6 +493,25 @@ const TransactionMap = {
       '5 ROOM': '5RM',
     };
     return map[type] || type;
+  },
+
+  /**
+   * Returns item → the median $/sqm to judge it by: homes of its type and lease tier, else HDB (or private) homes
+   * of its lease tier, else 0 (shown as fair). Never other leases, or an old lease would look cheap just for being old.
+   */
+  dealMedians(items, typeOf, psmOf) {
+    const groups = {};
+    const add = (key, v) => (groups[key] ||= []).push(v);
+    const tierKey = it => `${it.is_private ? 'private' : 'hdb'}|${this.leaseTierOf(it)}`;
+    for (const it of items) {
+      add(`${typeOf(it) || 'UNKNOWN'}|${this.leaseTierOf(it)}`, psmOf(it) || 0);
+      add(tierKey(it), psmOf(it) || 0);
+    }
+    const medians = {};
+    for (const [key, vals] of Object.entries(groups)) {
+      if (vals.length >= 5) medians[key] = vals.sort((a, b) => a - b)[Math.floor(vals.length / 2)];
+    }
+    return it => medians[`${typeOf(it) || 'UNKNOWN'}|${this.leaseTierOf(it)}`] || medians[tierKey(it)] || 0;
   },
 
   /** Homes are priced against others in the same tier. Freehold has no lease years, and neither has an unknown lease. */

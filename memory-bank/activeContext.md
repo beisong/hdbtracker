@@ -32,8 +32,9 @@
 - **Ops reminder**: the GitHub Actions `FLY_API_TOKEN` (org token) expires ~**Jun 2027** — renew with
   `fly tokens create org`.
 
-## Recent Changes (all deployed; live frontend `v=53`; older ones: `git log`)
+## Recent Changes (all deployed; live frontend `v=54`; older ones: `git log`)
 
+- **2027-01-01 (v=54)**: a failed price check says so in the card, and only the newest check may change it; `/check` links add no extra history entries (rewritten in place, `_checkLink` replaces them), so Back leaves them.
 - **2027-01-01 (v=53)**: a room button on a `/check` page checks the same price and flat again (`_val.checked`); a page that fails to load through Back/Forward hides the old page (`_hidePage`, `_shownAddress`).
 - **2027-01-01 (v=52)**: map deal colours never compare an old lease with other leases (`dealMedians()` in `map.js`: type × tier, else HDB/private × tier, else fair). The tier-width bug (<75y) is logged.
 - **2027-01-01 (API)**: postal pages work out the HDB trend and Most Popular from the 500m circle, like their prices (`/api/area-overview` uses `salesClause`).

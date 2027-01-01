@@ -306,6 +306,7 @@ ranges, estimated remaining lease) pre-fill chips.
 6. `_pushCheckUrl` pushes `/check/<postal>?price=` (postal lookups only).
 7. A room button on a postal page checks the last price again for the same flat (`_val.checked`, set when a check starts).
 8. A failed check says so in the card (`_valMessage`); only the newest check may change the card (`val.checked`).
+9. A `/check` link is rewritten in place first (`/check/<code>?price=<n>`, or `/postal/<code>` with no usable price); a check and room buttons keep that address (`keepCheck` in `updateSeoForSearch`), and any other page the link's own search opens replaces it (`_checkLink`), so Back never reopens it.
 
 **Invariants / gotchas**
 - Never uses `lease_commence_date` (fixture lacks it).
@@ -829,7 +830,6 @@ the rest were read in the code, not run.
 **Search and results pages**
 - Postal pages: the trend chart's private line covers the whole district, beside an HDB line for the 500m circle, with no label (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
-- `/check` Back: opening a `/check` link, or pressing a room button on one, adds a `/postal/<code>` entry before it, so Back shows the block without the price (§6).
 
 **Map**
 - Deal colours: the "older" lease tier is everything under 75 years, so a 45-year lease can still look green beside

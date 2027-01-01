@@ -698,6 +698,74 @@ describe('Back and Forward', () => {
 });
 
 describe('Check My Price', () => {
+  it.each([['fails', async () => { throw new Error('offline'); }], ['cannot be estimated', async () => ({ found: true, valuation: null })]])(
+    'a /check link whose check %s is titled for its check, not the previous page', async (_, priced) => {
+      API.getValuation = async p => (p.price ? priced() : VALUATION);
+      await search('Bedok');
+      ctx.document.title = 'Bedok HDB Resale Price';
+      Object.assign(ctx.location, { pathname: '/check/460001', search: '?price=685000' });
+      await App.handleUrlRoute();
+      await flush();
+      expect(ctx.document.title).toMatch(/685,000.*Blk 1 BEDOK NORTH ST 1/);
+    });
+
+  it.each(['?price=685000&fbclid=abc', '?utm_source=whatsapp&price=685k'])('a /check link written as "%s" adds no history entries either', async query => {
+    API.getValuation = async p => (p.price ? { ...VALUATION, valuation: { price: p.price } } : VALUATION);
+    App.renderValuationResult = () => {};
+    Object.assign(ctx.location, { pathname: '/check/460001', search: query });
+    await App.handleUrlRoute();
+    await flush();
+    expect(pushed).toEqual([]);
+    expect(ctx.location.pathname + ctx.location.search).toBe('/check/460001?price=685000');
+  });
+
+  it('a /check link for an address that is not an HDB block is replaced by the page it opens', async () => {
+    Object.assign(ctx.location, { pathname: '/check/467360', search: '?price=600000' });
+    await App.handleUrlRoute();
+    await flush();
+    expect(pushed).toEqual([]);
+    expect(ctx.location.pathname).not.toBe('/check/467360');
+  });
+
+  it('a /check link that opens nothing is not replaced by the next typed search', async () => {
+    API.resolve = async () => { throw new Error('offline'); };
+    Object.assign(ctx.location, { pathname: '/check/460001', search: '?price=600000' });
+    await App.handleUrlRoute();
+    await flush();
+    API.resolve = async () => ({ resolved: true, type: 'hdb', town: 'BEDOK' });
+    await search('Bedok');
+    expect(pushed).toEqual(['/hdb/bedok']);
+  });
+
+  it('a /check link with a price out of range is not titled by the check before it', async () => {
+    App.showToast = () => {};
+    Object.assign(ctx.location, { pathname: '/check/460001', search: '?price=30000' });
+    ctx.document.title = 'Is $800,000 fair for Blk 1 BEDOK NORTH ST 1? | WorthIt';
+    await App.handleUrlRoute();
+    await flush();
+    expect(ctx.document.title).toBe('Check My Price | WorthIt');
+  });
+
+  it.each(['', '?price=abc'])('a /check link with price "%s" becomes its /postal page, so Back leaves it', async query => {
+    Object.assign(ctx.location, { pathname: '/check/460001', search: query });
+    await App.handleUrlRoute();
+    await flush();
+    expect(pushed).toEqual([]);
+    expect(ctx.location.pathname + ctx.location.search).toBe('/postal/460001');
+  });
+
+  it('a /check link, and a room button on it, add no history entries', async () => {
+    API.getValuation = async p => (p.price ? { ...VALUATION, valuation: { price: p.price } } : VALUATION);
+    App.renderValuationResult = () => {};
+    Object.assign(ctx.location, { pathname: '/check/460001', search: '?price=685000' });
+    await App.handleUrlRoute();
+    await flush();
+    await App._pressRoomButton('4 ROOM');
+    await flush();
+    expect(pushed).toEqual([]);
+    expect(ctx.location.pathname + ctx.location.search).toBe('/check/460001?price=685000');
+  });
+
   it.each([['fails', true], ['works', false]])('an older check that %s late leaves the newer result alone', async (_, fails) => {
     const slow = deferred();
     API.getValuation = async p => {

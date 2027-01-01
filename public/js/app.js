@@ -157,6 +157,7 @@ const App = {
 
   async _openRoute(latest, path, queryString) {
     const address = window.location.pathname;
+    this._checkLink = null;
 
     // /compare/<a>-vs-<b>[-vs-<c>][/<flat-type>] — side-by-side town comparison
     const cmp = this.parseCompareRoute(path);
@@ -236,8 +237,18 @@ const App = {
     const checkMatch = path.match(/^\/check\/(\d{6})$/);
     if (checkMatch) {
       const priceParam = new URLSearchParams(queryString).get('price');
+      // Written the one way this page writes it, in place, so a check or Back never reopens this link:
+      // no price to check is the block's /postal page; extra parameters (fbclid, utm_…) and "685k" are dropped
+      const price = this.parsePrice(priceParam);
+      const address = price ? `/check/${checkMatch[1]}?price=${price}` : `/postal/${checkMatch[1]}`;
+      if (window.location.pathname + window.location.search !== address) history.replaceState({ type: price ? 'check' : 'postal', path: address }, '', address);
       document.getElementById('search-input').value = checkMatch[1];
-      await latest.handOver(() => this.search({ checkPrice: this.parsePrice(priceParam) }));
+      await latest.handOver(() => {
+        const opening = this.search({ checkPrice: price });
+        // A page its own search opens that isn't its check replaces it (updateSeoForSearch)
+        if (price) this._checkLink = { address, nav: this._loading };
+        return opening;
+      });
       return;
     }
 
@@ -347,7 +358,7 @@ const App = {
   },
 
   /** Update the browser URL and document meta tags after a search */
-  updateSeoForSearch(type, data) {
+  updateSeoForSearch(type, data, checkingPrice = false) {
     const baseUrl = 'https://worthit.canlah.app';
     let path = '/';
 
@@ -383,16 +394,23 @@ const App = {
 
     // Update browser URL (no reload)
     const currentPath = window.location.pathname + window.location.search;
-    if (currentPath !== path) {
-      history.pushState({ type, path }, '', path);
+    // A price check on this block keeps its /check address, titled by the check (_checkTitle) once it starts
+    const keepCheck = checkingPrice && path === `/postal/${this.currentPostalCode}` && window.location.pathname === `/check/${this.currentPostalCode}`;
+    // A /check link's own search opened this: replace the link, so Back doesn't reopen it
+    const fromCheckLink = this._checkLink?.address === currentPath && this._checkLink.nav === this._loading;
+    this._checkLink = null;
+    if (keepCheck) {
+      document.title = 'Check My Price | WorthIt';
+    } else if (currentPath !== path) {
+      history[fromCheckLink ? 'replaceState' : 'pushState']({ type, path }, '', path);
       // Track SPA pageview in Google Analytics
       if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: path });
     }
-    this._shownAddress = path;
+    this._shownAddress = keepCheck ? currentPath : path;
 
     this._updateLink('canonical', baseUrl + path);
     this._updateOgMeta('og:url', baseUrl + path);
-    this._applySeoMetadata(path);
+    if (!keepCheck) this._applySeoMetadata(path);
   },
 
   /**
@@ -604,6 +622,7 @@ const App = {
   _loading: null,
   _shownRooms: null, // rooms the page on screen was drawn with; null before the first page
   _shownAddress: null, // the address of the page on screen
+  _checkLink: null, // { address, nav }: a /check link and the search it opened (nav = its _loading)
 
   /**
    * The one way to open a page: only the newest may change it. `open` passes every request through
@@ -1184,7 +1203,7 @@ const App = {
     const mapLoad = TransactionMap.load(this.allTransactions, this.lastResolvedData);
 
     // Update URL and meta for HDB search
-    this.updateSeoForSearch(area ? area.type : 'hdb', area || data);
+    this.updateSeoForSearch(area ? area.type : 'hdb', area || data, !!checkPrice);
     if (area) return; // _renderArea() adds the private sales
 
     // Postal searches know the exact block — offer the asking-price check
@@ -1892,6 +1911,8 @@ const App = {
     }
     // Set now, so a room button pressed while it loads checks it again
     const checked = val.checked = { price, flat_type: val.selType, area: val.selArea, storey: val.selStorey };
+    // The address already names this check (a /check link): title it now, whatever the answer
+    if (window.location.pathname + window.location.search === `/check/${val.lookup.postal}?price=${price}`) this._checkTitle(price);
     // Another page, block or a newer check since: this answer is out of date
     const stale = () => this._viewId !== view || this._val !== val || val.checked !== checked;
     const btn = document.getElementById('val-check-btn');
@@ -1980,6 +2001,10 @@ const App = {
       if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: path });
     }
     this._shownAddress = path;
+    this._checkTitle(price);
+  },
+
+  _checkTitle(price) {
     document.title = `Is $${this.formatNumber(price)} fair for Blk ${this._val.subject.block} ${this._val.subject.street_name}? | WorthIt`;
   },
 

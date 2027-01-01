@@ -635,7 +635,8 @@ pairs. `lastmod` = `MAX(month)-01` for resale pages; `/bto` uses today, BTO proj
 ## 16. SPA routing, GA4 & IndexNow
 
 **What it does** — Deep links → searches/renders; results reflected via `pushState` (compare uses
-`replaceState`); back/forward via `popstate`; GA4 `page_view` per route change plus custom events;
+`replaceState`); back/forward via `popstate` (`_onPopState`: never reopens the page it interrupted; a page that
+fails to load, with an address that isn't the page on screen's `_shownAddress`, hides that page: `_hidePage`); GA4 `page_view` per route change plus custom events;
 after each frontend deploy every sitemap URL is submitted to IndexNow.
 
 **Entry points** — `App.init()` registers `popstate` + calls `handleUrlRoute()`; gtag
@@ -828,7 +829,7 @@ the rest were read in the code, not run.
 - Postal pages: the trend chart's private line covers the whole district, beside an HDB line for the 500m circle, with no label (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
 - `/check` Back: opening a `/check` link, or pressing a room button on one, adds a `/postal/<code>` entry before it, so Back shows the block without the price (§6).
-- A link that fails to load through Back or Forward leaves the old page under the new address (§1).
+- Check My Price: a failed `/api/valuation` request shows no error and leaves the previous result on screen (§6).
 
 **Map**
 - Deal colours: the "older" lease tier is everything under 75 years, so a 45-year lease can still look green beside

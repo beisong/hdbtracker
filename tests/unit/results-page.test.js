@@ -88,7 +88,10 @@ beforeEach(() => {
       getElementById: el, createElement: fakeElement, querySelector: () => null, querySelectorAll: () => [],
     },
     localStorage: { getItem: () => null, setItem() {} },
-    history: { pushState: (...a) => pushed.push(a[2]), replaceState() {} },
+    history: {
+      pushState: (...a) => { pushed.push(a[2]); [location.pathname, location.search = ''] = a[2].split(/(?=\?)/); },
+      replaceState: (...a) => { [location.pathname, location.search = ''] = a[2].split(/(?=\?)/); },
+    },
     Charts: { renderTrendChart() {}, renderDistributionChart() {} },
     TransactionMap: { load: async () => {}, loadPreGeocoded() {}, addNearbyHDB() {}, addNearbyProjects: list => mapCalls.push(list) },
     MrtNearest: { load: async () => null, mrtStations: () => [{ name: 'Bedok', lat: 1.32, lng: 103.93 }], label: () => '' },
@@ -632,5 +635,64 @@ describe('BTO flats and the room buttons', () => {
     const near = { comps_count: 7, comps_basis: '2000m', comps_towns: ['BUKIT BATOK'], median_remaining_lease: 60 };
     expect(App.btoBasisNote(near, 'Tengah')).toBe('7 sales within 2000m in Bukit Batok in last 12mo, ~60y lease left');
     expect(App.btoBasisNote({ ...near, comps_towns: ['BUKIT BATOK', 'TENGAH'] }, 'Tengah')).toBe('7 sales within 2000m in last 12mo, ~60y lease left');
+  });
+});
+
+describe('Back and Forward', () => {
+  const go = path => { ctx.location.pathname = path; return App._onPopState(); };
+
+  it('a link that fails to load does not leave the old page under its address', async () => {
+    await search('Bedok');
+    API.getDistrictOverview = async () => { throw new Error('offline'); };
+    await go('/district/11');
+    await flush();
+    expect(el('results-section').classList.contains('hidden')).toBe(true);
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('a failed link while a search loads hides the old page and does not start that search again', async () => {
+    await search('Bedok');
+    const slow = deferred();
+    let districtCalls = 0;
+    API.getDistrictOverview = () => { districtCalls++; return slow.promise.then(() => { throw new Error('offline'); }); };
+    API.getPrivateProjectOverviewBySlug = async () => { throw new Error('offline'); };
+    API.searchPrivateProjects = async () => { throw new Error('offline'); };
+    const loading = search('D11');
+    await flush();
+    const back = go('/private/sky-habitat');
+    slow.resolve();
+    await back; await loading; await flush();
+    expect(districtCalls).toBe(1);
+    expect(el('results-section').classList.contains('hidden')).toBe(true);
+  });
+
+  it('a room button pressed while a failing link loads does not leave the old page either', async () => {
+    App._towns = ['BEDOK']; App._townsLoaded = true;
+    await search('D11');
+    const slow = deferred();
+    let asked = 0;
+    API.getAreaOverview = () => { asked++; return slow.promise.then(() => { throw new Error('offline'); }); };
+    const back = go('/hdb/bedok');
+    await flush();
+    const room = App._pressRoomButton('4 ROOM');
+    slow.resolve();
+    await back; await room; await flush();
+    expect(asked).toBe(2); // the room button did repeat the link's search
+    expect(el('results-section').classList.contains('hidden')).toBe(true);
+  });
+
+  it.each(['/', '/check'])('Back to %s keeps the page, also after a typed search that fails', async path => {
+    await search('Bedok');
+    await go(path);
+    await search('zzzz');
+    expect(alerts).toHaveLength(1);
+    expect(el('results-section').classList.contains('hidden')).toBe(false);
+  });
+
+  it('a link that loads shows its page', async () => {
+    await search('Bedok');
+    await go('/district/11');
+    expect(App.lastResolvedData.isDistrict).toBe(true);
+    expect(el('results-section').classList.contains('hidden')).toBe(false);
   });
 });

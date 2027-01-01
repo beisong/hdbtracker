@@ -133,11 +133,7 @@ const App = {
 
     try {
       // Listen for back/forward navigation
-      window.addEventListener('popstate', () => {
-        this.handleUrlRoute();
-        // Track SPA pageview for back/forward navigation in Google Analytics
-        if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: window.location.pathname });
-      });
+      window.addEventListener('popstate', () => this._onPopState());
       // Handle URL-based routing (e.g. /hdb/bedok, /private/sky-habitat).
       // A /hdb/<town> route waits for towns inside handleUrlRoute().
       await this.handleUrlRoute();
@@ -146,10 +142,17 @@ const App = {
     }
   },
 
+  /** Back or Forward */
+  async _onPopState() {
+    // Track SPA pageview for back/forward navigation in Google Analytics
+    if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: window.location.pathname });
+    await this.handleUrlRoute(null); // the page it interrupted was left: don't reopen it if this fails
+  },
+
   /** Read URL path and trigger appropriate search */
-  handleUrlRoute() {
+  handleUrlRoute(interrupted = this._loading) {
     const { pathname, search } = window.location; // kept, so that reopening doesn't read an address opened since
-    return this._navigate(latest => this._openRoute(latest, pathname, search));
+    return this._navigate(latest => this._openRoute(latest, pathname, search), null, interrupted);
   },
 
   async _openRoute(latest, path, queryString) {
@@ -222,6 +225,7 @@ const App = {
 
     // /check — tool landing: prompt for a postal code
     if (path === '/check') {
+      this._shownAddress = path; // the page on screen stays, under this address
       const input = document.getElementById('search-input');
       input.placeholder = 'Enter a postal code to check a price...';
       input.focus();
@@ -301,7 +305,7 @@ const App = {
     if (q) {
       document.getElementById('search-input').value = q;
       await latest.handOver(() => this.search());
-    }
+    } else this._shownAddress = path + queryString; // opens nothing: the page on screen stays, under this address
   },
 
   /** Open a BTO project by its exact slug; returns false (nothing rendered) when no project matches */
@@ -384,6 +388,7 @@ const App = {
       // Track SPA pageview in Google Analytics
       if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: path });
     }
+    this._shownAddress = path;
 
     this._updateLink('canonical', baseUrl + path);
     this._updateOgMeta('og:url', baseUrl + path);
@@ -598,6 +603,7 @@ const App = {
    */
   _loading: null,
   _shownRooms: null, // rooms the page on screen was drawn with; null before the first page
+  _shownAddress: null, // the address of the page on screen
 
   /**
    * The one way to open a page: only the newest may change it. `open` passes every request through
@@ -637,8 +643,18 @@ const App = {
         this._loading = null;
         this._showSearching(false);
         if (result === false && interrupted) interrupted.reopen().catch(err => console.error('Reopen failed:', err));
+        else if (result === false && window.location.pathname + window.location.search !== this._shownAddress) this._hidePage();
         else if (this._viewId === view) this._restoreControls();
       }
+    }
+  },
+
+  /** A link failed to load (e.g. through Back): the page on screen isn't the one its address names */
+  _hidePage() {
+    this._viewId++;
+    document.title = 'WorthIt — Singapore HDB Resale Prices & Property Transaction Checker';
+    for (const id of ['results-section', 'compare-section', 'bto-index-section', 'section-jump-bar', 'new-search-fab']) {
+      document.getElementById(id)?.classList.add('hidden');
     }
   },
 
@@ -1956,6 +1972,7 @@ const App = {
       history.pushState({ type: 'check', path }, '', path);
       if (typeof gtag === 'function') gtag('event', 'page_view', { page_path: path });
     }
+    this._shownAddress = path;
     document.title = `Is $${this.formatNumber(price)} fair for Blk ${this._val.subject.block} ${this._val.subject.street_name}? | WorthIt`;
   },
 

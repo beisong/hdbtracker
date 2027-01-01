@@ -780,7 +780,9 @@ const App = {
     // Not a hidden page left over from before a compare / BTO index view
     if (document.getElementById('results-section')?.classList.contains('hidden')) return;
     const page = this.lastResolvedData;
-    if (this.currentTown) return this.search({ query: this.currentPostalCode || this.currentTown });
+    // A price already checked for this block is checked again, for the same flat, so /check/<postal>?price= keeps its result
+    const checkPrice = (this.currentPostalCode && this._val?.lookup?.postal === this.currentPostalCode && this._val.checked) || null;
+    if (this.currentTown) return this.search({ query: this.currentPostalCode || this.currentTown, checkPrice });
     if (page?.isMrt) return this.search({ query: page.projectName });
     if (page?.isAddress) return this.search({ query: page.postal });
     if (page?.isStreet) return this.search({ query: page.name, street: page.slug });
@@ -1743,10 +1745,11 @@ const App = {
   /**
    * Fetch block facts and show the card.
    * lookup: { postal } or { block, street }; presel: { flat_type, area, storey } from a transaction row.
-   * checkPrice: asking price to check straight away.
+   * checkPrice: asking price to check straight away, or { price, flat_type, area, storey } to check it for that flat.
    * Returns false when another page or block was opened meanwhile.
    */
   async loadValuationCard(lookup, presel = {}, source = 'postal_search', checkPrice = null) {
+    if (checkPrice?.price) ({ price: checkPrice, ...presel } = checkPrice);
     const sec = document.getElementById('valuation-section');
     const view = this._viewId;
     const load = this._valLoad = {};
@@ -1871,6 +1874,8 @@ const App = {
       document.getElementById('val-price-input').focus();
       return;
     }
+    // Set now, so a room button pressed while it loads checks it again
+    val.checked = { price, flat_type: val.selType, area: val.selArea, storey: val.selStorey };
     const btn = document.getElementById('val-check-btn');
     btn.disabled = true;
     this.track('valuation_check', { price });

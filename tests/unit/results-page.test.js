@@ -385,6 +385,44 @@ describe('overlapping searches', () => {
     expect(submitted).toEqual(['685000']);
   });
 
+  it('a checked /check price survives a room button pressed once the block shows, for the same flat', async () => {
+    const priced = [];
+    const facts = { remaining_lease_years: 70, flat_types: [{ flat_type: '4 ROOM', areas: [90, 93], storey_ranges: ['01 TO 03', '10 TO 12'] }, { flat_type: '5 ROOM', areas: [110], storey_ranges: [] }] };
+    API.getValuation = async p => {
+      if (p.price) priced.push([p.price, p.flat_type, p.area_sqm, p.storey_range]);
+      return { ...VALUATION, subject: { ...VALUATION.subject, flat_type: '5 ROOM' }, block_facts: facts, ...(p.price && { valuation: {} }) };
+    };
+    App.renderValuationResult = () => {};
+    await search('460001', { checkPrice: 685000 });
+    await flush();
+    Object.assign(App._val, { selType: '4 ROOM', selArea: 93, selStorey: '10 TO 12' }); // the user picks another flat in the card
+    await App.submitValuation();
+    await press('4 ROOM');
+    await flush();
+    expect(priced.slice(1)).toEqual([[685000, '4 ROOM', 93, '10 TO 12'], [685000, '4 ROOM', 93, '10 TO 12']]);
+    expect(el('val-price-input').value).toBe('685000');
+    expect(pushed.at(-1)).toBe('/check/460001?price=685000');
+  });
+
+  it('a /check price survives a room button pressed while its check is loading', async () => {
+    const priced = [];
+    const gate = deferred();
+    API.getValuation = async p => {
+      if (!p.price) return VALUATION;
+      priced.push(p.price);
+      if (priced.length === 1) await gate.promise;
+      return { ...VALUATION, valuation: {} };
+    };
+    App.renderValuationResult = () => {};
+    await search('460001', { checkPrice: 685000 });
+    await flush();
+    await press('4 ROOM');
+    gate.resolve();
+    await flush();
+    expect(priced).toEqual([685000, 685000]);
+    expect(el('val-price-input').value).toBe('685000');
+  });
+
   describe.each([
     ['town', 'Bedok', 'getAreaOverview', 1], ['postal', '460001', 'getAreaOverview', 1],
     ['other postal', '467360', 'getStationOverview', 2], ['MRT', 'Bedok MRT', 'getStationOverview', 2],

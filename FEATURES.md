@@ -304,6 +304,7 @@ ranges, estimated remaining lease) pre-fill chips.
 5. `fair_psm` = median adjusted psm; `deal_score = clamp(round(50 − 250 × deviation), 0, 100)`;
    ≥70 "Good deal", ≥45 "Fair price", else "Premium"; confidence high (500m, lease-filtered, ≥15 comps) / medium / low (town).
 6. `_pushCheckUrl` pushes `/check/<postal>?price=` (postal lookups only).
+7. A room button on a postal page checks the last price again for the same flat (`_val.checked`, set when a check starts).
 
 **Invariants / gotchas**
 - Never uses `lease_commence_date` (fixture lacks it).
@@ -826,7 +827,7 @@ the rest were read in the code, not run.
 **Search and results pages**
 - Postal pages: the trend chart's private line covers the whole district, beside an HDB line for the 500m circle, with no label (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
-- `/check` price: a room button pressed once the block shows reloads the page without the price (§6).
+- `/check` Back: opening a `/check` link, or pressing a room button on one, adds a `/postal/<code>` entry before it, so Back shows the block without the price (§6).
 - A link that fails to load through Back or Forward leaves the old page under the new address (§1).
 
 **Map**

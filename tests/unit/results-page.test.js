@@ -696,3 +696,37 @@ describe('Back and Forward', () => {
     expect(el('results-section').classList.contains('hidden')).toBe(false);
   });
 });
+
+describe('Check My Price', () => {
+  it.each([['fails', true], ['works', false]])('an older check that %s late leaves the newer result alone', async (_, fails) => {
+    const slow = deferred();
+    API.getValuation = async p => {
+      if (p.price === 800000) { await slow.promise; if (fails) throw new Error('offline'); }
+      return p.price ? { ...VALUATION, valuation: { price: p.price } } : VALUATION;
+    };
+    App.renderValuationResult = v => { el('val-result').innerHTML = `RESULT FOR ${v.price}`; };
+    await search('460001');
+    await flush();
+    el('val-price-input').value = '800000';
+    const older = App.submitValuation();
+    el('val-price-input').value = '700000';
+    await App.submitValuation();
+    slow.resolve(); await older;
+    expect(el('val-result').innerHTML).toBe('RESULT FOR 700000');
+    expect(pushed.at(-1)).toBe('/check/460001?price=700000');
+  });
+
+  it('a check that fails says so in the card, in place of the previous result', async () => {
+    API.getValuation = async p => (p.price ? { ...VALUATION, valuation: {} } : VALUATION);
+    App.renderValuationResult = () => { el('val-result').innerHTML = 'RESULT FOR 500000'; el('val-result').classList.remove('hidden'); };
+    await search('460001', { checkPrice: 500000 });
+    await flush();
+    expect(el('val-result').innerHTML).toBe('RESULT FOR 500000');
+    API.getValuation = async () => { throw new Error('offline'); };
+    el('val-price-input').value = '600000';
+    await App.submitValuation();
+    expect(el('val-result').innerHTML).not.toContain('500000');
+    expect(el('val-result').innerHTML).toMatch(/failed/i);
+    expect(el('val-result').classList.contains('hidden')).toBe(false);
+  });
+});

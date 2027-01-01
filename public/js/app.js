@@ -1891,7 +1891,9 @@ const App = {
       return;
     }
     // Set now, so a room button pressed while it loads checks it again
-    val.checked = { price, flat_type: val.selType, area: val.selArea, storey: val.selStorey };
+    const checked = val.checked = { price, flat_type: val.selType, area: val.selArea, storey: val.selStorey };
+    // Another page, block or a newer check since: this answer is out of date
+    const stale = () => this._viewId !== view || this._val !== val || val.checked !== checked;
     const btn = document.getElementById('val-check-btn');
     btn.disabled = true;
     this.track('valuation_check', { price });
@@ -1900,11 +1902,9 @@ const App = {
       if (this._val.selArea) params.area_sqm = this._val.selArea;
       if (this._val.selStorey) params.storey_range = this._val.selStorey;
       const data = await API.getValuation(params);
-      if (this._viewId !== view || this._val !== val) return; // another page or block since
-      const valRes = document.getElementById('val-result');
+      if (stale()) return;
       if (!data.found || !data.valuation) {
-        valRes.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400">${data.valuation_message || data.message || 'Could not estimate a fair value for this flat.'}</p>`;
-        valRes.classList.remove('hidden');
+        this._valMessage(data.valuation_message || data.message || 'Could not estimate a fair value for this flat.');
         return;
       }
       this.renderValuationResult(data.valuation);
@@ -1912,10 +1912,17 @@ const App = {
       this._pushCheckUrl(price);
     } catch (err) {
       console.error('Valuation error:', err);
-      this.showToast('Check failed — please try again');
+      // In place of the previous result, which is for another price
+      if (!stale()) this._valMessage('Check failed — please try again.');
     } finally {
-      btn.disabled = false;
+      if (val.checked === checked) btn.disabled = false;
     }
+  },
+
+  _valMessage(text) {
+    const valRes = document.getElementById('val-result');
+    valRes.innerHTML = `<p class="text-sm text-gray-500 dark:text-gray-400">${text}</p>`;
+    valRes.classList.remove('hidden');
   },
 
   renderValuationResult(v) {

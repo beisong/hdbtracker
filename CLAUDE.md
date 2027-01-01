@@ -45,7 +45,7 @@ npm run deploy:frontend # Deploy frontend only (npm test, bump ?v=N, wrangler vi
 ```
 
 ```bash
-npm test                # Run unit + integration tests (615 tests, Vitest + supertest)
+npm test                # Run unit + integration tests (618 tests, Vitest + supertest)
 python3 -m pytest tests/python -q  # Python data-script tests (157; needs pip install pytest pyproj)
 npm run test:smoke      # Smoke tests against live worthit-api.fly.dev (19 tests)
 npm run test:smoke-local # Smoke tests against localhost:3000
@@ -140,7 +140,7 @@ The DB is never bundled in Docker — it lives on a Fly.io persistent volume at 
 
 **UI style guide**: `design.md` (repo root) defines the design tokens, component classes, dark-mode and mobile rules — read it before adding or restyling any UI.
 
-**Testing**: 615 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 157 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
+**Testing**: 618 unit + integration tests in `tests/` (Vitest + supertest + fixture SQLite), plus 157 pytest tests in `tests/python/` for the data scripts (mocked HTTP, no real downloads; not run by `npm test` or the deploy scripts). 19 smoke tests in `tests/smoke/` hitting live API. Deploy scripts (`deploy`, `deploy:api`, `deploy:frontend`) all prepend `npm test &&` — failing tests block deploys.
 
 **WAL checkpoint**: always run `PRAGMA wal_checkpoint(TRUNCATE)` on the SQLite DB before uploading to Fly.io. Otherwise data still in the WAL file is silently lost.
 

@@ -305,6 +305,7 @@ ranges, estimated remaining lease) pre-fill chips.
    ≥70 "Good deal", ≥45 "Fair price", else "Premium"; confidence high (500m, lease-filtered, ≥15 comps) / medium / low (town).
 6. `_pushCheckUrl` pushes `/check/<postal>?price=` (postal lookups only).
 7. A room button on a postal page checks the last price again for the same flat (`_val.checked`, set when a check starts).
+8. A failed check says so in the card (`_valMessage`); only the newest check may change the card (`val.checked`).
 
 **Invariants / gotchas**
 - Never uses `lease_commence_date` (fixture lacks it).
@@ -829,7 +830,6 @@ the rest were read in the code, not run.
 - Postal pages: the trend chart's private line covers the whole district, beside an HDB line for the 500m circle, with no label (§3).
 - Postal sales list stops at 400 rows, so a few blocks in dense areas can be missing from the list and map (§3).
 - `/check` Back: opening a `/check` link, or pressing a room button on one, adds a `/postal/<code>` entry before it, so Back shows the block without the price (§6).
-- Check My Price: a failed `/api/valuation` request shows no error and leaves the previous result on screen (§6).
 
 **Map**
 - Deal colours: the "older" lease tier is everything under 75 years, so a 45-year lease can still look green beside
